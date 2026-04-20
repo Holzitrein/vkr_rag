@@ -1,0 +1,59 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg-info/
+*.egg
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Virtual envs
+.venv/
+venv/
+env/
+ENV/
+
+# uv
+.python-version
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# Docker volumes (local)
+docker-data/
+.docker/
+
+# Logs
+logs/
+*.log
+/tmp/sent.json
+
+# Build artifacts
+dist/
+build/
+*.whl
+
+# Secrets
+*.pem
+*.key
+secrets/
+
+# OS
+desktop.ini

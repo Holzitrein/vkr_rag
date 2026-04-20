@@ -1,0 +1,13 @@
+name: alert-fin
+
+# Optional Elasticsearch overlay. Activates the "elastic" logs backend in Context Collector.
+# Populated in stage 13.
+
+networks:
+  incident_net:
+    external: true
+
+volumes:
+  elasticsearch_data:
+
+services: {}

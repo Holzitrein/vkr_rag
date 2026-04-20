@@ -1,0 +1,21 @@
+name: alert-fin
+
+# Base stack: infrastructure + core Python services.
+# Demo microservices live in docker-compose.demo.yml (overlay).
+# Elasticsearch overlay lives in docker-compose.elastic.yml.
+# Services will be progressively added as stages of the build complete.
+
+networks:
+  incident_net:
+    name: incident_net
+    driver: bridge
+
+volumes:
+  postgres_data:
+  n8n_data:
+  grafana_data:
+  loki_data:
+  prometheus_data:
+  zabbix_db_data:
+
+services: {}
