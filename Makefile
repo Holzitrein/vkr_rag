@@ -1,8 +1,9 @@
 .PHONY: help up down restart logs ps seed demo trigger recover psql test lint fmt up-elastic e2e clean
 
-COMPOSE_BASE  := docker compose
-COMPOSE_DEMO  := docker compose -f docker-compose.yml -f docker-compose.demo.yml
-COMPOSE_ELAST := docker compose -f docker-compose.yml -f docker-compose.elastic.yml
+PROJECT       := alert-fin
+COMPOSE_BASE  := docker compose -p $(PROJECT)
+COMPOSE_DEMO  := docker compose -p $(PROJECT) -f docker-compose.yml -f docker-compose.demo.yml
+COMPOSE_ELAST := docker compose -p $(PROJECT) -f docker-compose.yml -f docker-compose.elastic.yml
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*?## "} /^[a-zA-Z_-]+:.*?## / {printf "  \033[36m%-15s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)

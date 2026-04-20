@@ -1,5 +1,3 @@
-name: alert-fin
-
 # Overlay with synthetic demo microservices (order/payment/inventory/frontend-bff + chaos-controller).
 # Requires the base stack from docker-compose.yml to be running.
 # Populated in stage 3.

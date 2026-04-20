@@ -1,9 +1,6 @@
-name: alert-fin
-
 # Base stack: infrastructure + core Python services.
 # Demo microservices live in docker-compose.demo.yml (overlay).
 # Elasticsearch overlay lives in docker-compose.elastic.yml.
-# Services will be progressively added as stages of the build complete.
 
 networks:
   incident_net:
@@ -18,4 +15,38 @@ volumes:
   prometheus_data:
   zabbix_db_data:
 
-services: {}
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: alert-fin-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-incident}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-incident}
+      POSTGRES_DB: ${POSTGRES_DB:-incident_db}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/00-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-incident} -d ${POSTGRES_DB:-incident_db}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks:
+      - incident_net
+
+  migrator:
+    build:
+      context: ./infra/postgres
+      dockerfile: Dockerfile
+    container_name: alert-fin-migrator
+    environment:
+      DATABASE_URL_SYNC: ${DATABASE_URL_SYNC:-postgresql+psycopg://incident:incident@postgres:5432/incident_db}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+    networks:
+      - incident_net

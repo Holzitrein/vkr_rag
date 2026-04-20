@@ -1,0 +1,14 @@
+[project]
+name = "alert-fin-migrator"
+version = "0.1.0"
+description = "Alembic migrator for the shared incident database"
+requires-python = ">=3.12"
+dependencies = [
+    "alembic>=1.13",
+    "sqlalchemy>=2.0",
+    "psycopg[binary]>=3.1",
+    "pgvector>=0.3",
+]
+
+[tool.uv]
+package = false
