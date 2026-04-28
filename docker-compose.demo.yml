@@ -1,9 +1,112 @@
 # Overlay with synthetic demo microservices (order/payment/inventory/frontend-bff + chaos-controller).
-# Requires the base stack from docker-compose.yml to be running.
-# Populated in stage 3.
+# All build from services/demo-stand/_shared/Dockerfile with build-arg SERVICE selecting the app folder.
 
 networks:
   incident_net:
     external: true
 
-services: {}
+x-demo-base: &demo-base
+  build:
+    context: ./services/demo-stand
+    dockerfile: _shared/Dockerfile
+  restart: unless-stopped
+  networks:
+    - incident_net
+  environment:
+    LOG_LEVEL: INFO
+
+services:
+  payment-service:
+    <<: *demo-base
+    container_name: alert-fin-payment
+    build:
+      context: ./services/demo-stand
+      dockerfile: _shared/Dockerfile
+      args:
+        SERVICE: payment-service
+    ports:
+      - "8083:8000"
+    labels:
+      logging: "promtail"
+      service: "payment-service"
+
+  order-service:
+    <<: *demo-base
+    container_name: alert-fin-order
+    build:
+      context: ./services/demo-stand
+      dockerfile: _shared/Dockerfile
+      args:
+        SERVICE: order-service
+    environment:
+      LOG_LEVEL: INFO
+      PAYMENT_URL: http://payment-service:8000
+    ports:
+      - "8082:8000"
+    depends_on:
+      - payment-service
+    labels:
+      logging: "promtail"
+      service: "order-service"
+
+  inventory-service:
+    <<: *demo-base
+    container_name: alert-fin-inventory
+    build:
+      context: ./services/demo-stand
+      dockerfile: _shared/Dockerfile
+      args:
+        SERVICE: inventory-service
+    environment:
+      LOG_LEVEL: INFO
+      DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://incident:incident@postgres:5432/incident_db}
+      DB_POOL_SIZE: "5"
+    ports:
+      - "8084:8000"
+    labels:
+      logging: "promtail"
+      service: "inventory-service"
+
+  frontend-bff:
+    <<: *demo-base
+    container_name: alert-fin-frontend-bff
+    build:
+      context: ./services/demo-stand
+      dockerfile: _shared/Dockerfile
+      args:
+        SERVICE: frontend-bff
+    environment:
+      LOG_LEVEL: INFO
+      ORDER_URL: http://order-service:8000
+      INVENTORY_URL: http://inventory-service:8000
+    ports:
+      - "8081:8000"
+    depends_on:
+      - order-service
+      - inventory-service
+    labels:
+      logging: "promtail"
+      service: "frontend-bff"
+
+  chaos-controller:
+    <<: *demo-base
+    container_name: alert-fin-chaos
+    build:
+      context: ./services/demo-stand
+      dockerfile: _shared/Dockerfile
+      args:
+        SERVICE: chaos-controller
+    environment:
+      LOG_LEVEL: INFO
+      DEMO_LOAD_RPS: ${DEMO_LOAD_RPS:-10}
+      PAYMENT_URL: http://payment-service:8000
+      ORDER_URL: http://order-service:8000
+      INVENTORY_URL: http://inventory-service:8000
+      FRONTEND_URL: http://frontend-bff:8000
+    ports:
+      - "8090:8000"
+    depends_on:
+      - frontend-bff
+    labels:
+      logging: "promtail"
+      service: "chaos-controller"
