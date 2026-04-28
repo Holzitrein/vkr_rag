@@ -1,0 +1,60 @@
+# Promtail — Docker autodiscovery via the host docker socket.
+# We tag containers that opt-in via label `logging=promtail` and keep
+# the `service` label for filtering in Grafana / LogQL.
+server:
+  http_listen_port: 9080
+  grpc_listen_port: 0
+  log_level: info
+
+positions:
+  filename: /tmp/positions.yaml
+
+clients:
+  - url: http://loki:3100/loki/api/v1/push
+    tenant_id: alert-fin
+    backoff_config:
+      min_period: 500ms
+      max_period: 5s
+      max_retries: 10
+
+scrape_configs:
+  - job_name: docker
+    docker_sd_configs:
+      - host: unix:///var/run/docker.sock
+        refresh_interval: 5s
+        filters:
+          - name: label
+            values: ["logging=promtail"]
+    relabel_configs:
+      # Keep the human-friendly service label set on the container.
+      - source_labels: ["__meta_docker_container_label_service"]
+        target_label: service
+      # Drop the leading "/" from the docker container name.
+      - source_labels: ["__meta_docker_container_name"]
+        regex: "/(.*)"
+        target_label: container
+      # Stream tag (stdout/stderr) is useful for debugging.
+      - source_labels: ["__meta_docker_container_log_stream"]
+        target_label: stream
+      # Project label so Grafana can filter all alert-fin logs.
+      - target_label: logging
+        replacement: promtail
+    pipeline_stages:
+      # Best-effort JSON parse — our Python services emit structlog JSON.
+      # Non-JSON lines fall through unchanged.
+      - json:
+          expressions:
+            level: level
+            timestamp: timestamp
+            event: event
+            service: service
+      - labels:
+          level:
+      # If the JSON contained a per-line service field, prefer it.
+      - match:
+          selector: '{logging="promtail"} |~ "level"'
+          stages:
+            - timestamp:
+                source: timestamp
+                format: RFC3339Nano
+                action_on_failure: skip
