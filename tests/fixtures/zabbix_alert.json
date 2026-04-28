@@ -1,0 +1,16 @@
+{
+  "event_id": "123456",
+  "event_name": "Service unavailable on {HOST.NAME}",
+  "event_date": "2026.04.20",
+  "event_time": "12:34:56",
+  "event_value": "1",
+  "trigger_name": "PaymentServiceUnreachable",
+  "trigger_status": "PROBLEM",
+  "trigger_severity": "disaster",
+  "trigger_description": "HTTP agent check to http://payment-service:8083/healthz has failed for 3 consecutive polls.",
+  "trigger_url": "http://zabbix-web:8080/tr_events.php?triggerid=42&eventid=123456",
+  "host_name": "payment-service",
+  "service": "payment-service",
+  "environment": "demo",
+  "item_key": "web.page.get[http://payment-service:8083/healthz]"
+}

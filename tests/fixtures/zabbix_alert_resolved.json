@@ -1,0 +1,14 @@
+{
+  "event_id": "123457",
+  "event_name": "Service recovered on {HOST.NAME}",
+  "event_date": "2026.04.20",
+  "event_time": "12:40:00",
+  "event_value": "0",
+  "trigger_name": "PaymentServiceUnreachable",
+  "trigger_status": "OK",
+  "trigger_severity": "high",
+  "trigger_description": "HTTP check recovered after 3 consecutive successes.",
+  "host_name": "payment-service",
+  "service": "payment-service",
+  "environment": "demo"
+}

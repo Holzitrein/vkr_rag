@@ -1,0 +1,22 @@
+{
+  "receiver": "webhook_ingest",
+  "status": "resolved",
+  "alerts": [
+    {
+      "status": "resolved",
+      "labels": {
+        "alertname": "HighErrorRate",
+        "service": "payment-service",
+        "severity": "critical",
+        "environment": "demo"
+      },
+      "annotations": {
+        "summary": "HighErrorRate: 5xx > 5% for 5 minutes",
+        "description": "Payment service error rate returned to normal."
+      },
+      "startsAt": "2026-04-20T12:30:00Z",
+      "endsAt": "2026-04-20T12:35:00Z",
+      "generatorURL": "http://grafana:3000/alerting/grafana/xyz/view"
+    }
+  ]
+}

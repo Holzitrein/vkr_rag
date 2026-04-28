@@ -1,0 +1,31 @@
+{
+  "receiver": "webhook_ingest",
+  "status": "firing",
+  "alerts": [
+    {
+      "status": "firing",
+      "labels": {
+        "alertname": "HighErrorRate",
+        "service": "payment-service",
+        "job": "demo-payment",
+        "severity": "critical",
+        "environment": "demo"
+      },
+      "annotations": {
+        "summary": "HighErrorRate: 5xx > 5% for 5 minutes",
+        "description": "Payment service is returning 500 errors at > 5% of requests.",
+        "dashboard_url": "http://grafana:3000/d/demo_overview"
+      },
+      "startsAt": "2026-04-20T12:30:00Z",
+      "endsAt": "0001-01-01T00:00:00Z",
+      "generatorURL": "http://grafana:3000/alerting/grafana/xyz/view",
+      "fingerprint": "a1b2c3d4e5f6"
+    }
+  ],
+  "groupLabels": {"alertname": "HighErrorRate"},
+  "commonLabels": {"severity": "critical"},
+  "commonAnnotations": {},
+  "externalURL": "http://grafana:3000",
+  "version": "1",
+  "groupKey": "{}:{alertname=\"HighErrorRate\"}"
+}
