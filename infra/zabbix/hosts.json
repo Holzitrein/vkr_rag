@@ -1,0 +1,42 @@
+{
+  "_comment": "Hosts to provision in Zabbix. The autoconfigurator loops over this list, creates each host with HTTP-agent items hitting <base_url>/healthz every 30s, and a trigger that fires when the last 3 checks did not return HTTP 200. This is intentionally dead simple — the focus is demonstrating end-to-end alerting through Zabbix into the ingest webhook, not Zabbix monitoring sophistication.",
+  "host_group": "Alert-Fin Demo",
+  "hosts": [
+    {
+      "host": "payment-service",
+      "visible_name": "payment-service (demo)",
+      "base_url": "http://payment-service:8000",
+      "tags": [
+        {"tag": "stack", "value": "alert-fin"},
+        {"tag": "tier", "value": "backend"}
+      ]
+    },
+    {
+      "host": "order-service",
+      "visible_name": "order-service (demo)",
+      "base_url": "http://order-service:8000",
+      "tags": [
+        {"tag": "stack", "value": "alert-fin"},
+        {"tag": "tier", "value": "backend"}
+      ]
+    },
+    {
+      "host": "inventory-service",
+      "visible_name": "inventory-service (demo)",
+      "base_url": "http://inventory-service:8000",
+      "tags": [
+        {"tag": "stack", "value": "alert-fin"},
+        {"tag": "tier", "value": "backend"}
+      ]
+    },
+    {
+      "host": "frontend-bff",
+      "visible_name": "frontend-bff (demo)",
+      "base_url": "http://frontend-bff:8000",
+      "tags": [
+        {"tag": "stack", "value": "alert-fin"},
+        {"tag": "tier", "value": "frontend"}
+      ]
+    }
+  ]
+}

@@ -1,4 +1,4 @@
-.PHONY: help up down restart logs ps seed demo trigger recover psql test lint fmt up-elastic e2e clean n8n-import sent
+.PHONY: help up down restart logs ps seed demo trigger recover psql test lint fmt up-elastic e2e clean n8n-import sent zabbix-config
 
 PROJECT       := alert-fin
 COMPOSE_BASE  := docker compose -p $(PROJECT)
@@ -44,6 +44,10 @@ n8n-import: ## Re-import + reactivate n8n workflows from n8n/workflows/
 
 sent: ## Show last few messages the telegram-bot has 'sent' (DRY_RUN sink)
 	$(COMPOSE_BASE) exec telegram-bot sh -c "cat /tmp/sent.json 2>/dev/null | tail -c 8000 || echo '[]'"
+
+zabbix-config: ## Re-run the Zabbix bootstrapper (idempotent: media type + hosts + action)
+	$(COMPOSE_BASE) up -d --force-recreate zabbix-config
+	$(COMPOSE_BASE) logs --tail=80 zabbix-config
 
 psql: ## Open psql shell inside postgres container
 	$(COMPOSE_BASE) exec postgres psql -U $${POSTGRES_USER:-incident} -d $${POSTGRES_DB:-incident_db}

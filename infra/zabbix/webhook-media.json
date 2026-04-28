@@ -1,0 +1,39 @@
+{
+  "_comment": "Zabbix 7.0 webhook media-type definition. Loaded by the autoconfigurator via the API (mediatype.create / mediatype.update). The 'script' field is a JS function body that runs inside Zabbix when an action fires this media-type; it POSTs a normalised JSON payload to the ingest service. The 'parameters' array gets serialised into the script's `value` argument as a JSON object — that's how Zabbix passes macro values (HOST.NAME, TRIGGER.NAME, ...) into the script.",
+  "name": "Alert-Fin Webhook",
+  "type": "WEBHOOK",
+  "parameters": [
+    {"name": "url", "value": "http://ingest:8000/webhook/zabbix"},
+    {"name": "event_id", "value": "{EVENT.ID}"},
+    {"name": "event_name", "value": "{EVENT.NAME}"},
+    {"name": "event_date", "value": "{EVENT.DATE}"},
+    {"name": "event_time", "value": "{EVENT.TIME}"},
+    {"name": "event_value", "value": "{EVENT.VALUE}"},
+    {"name": "host_name", "value": "{HOST.NAME}"},
+    {"name": "host_ip", "value": "{HOST.IP}"},
+    {"name": "trigger_name", "value": "{TRIGGER.NAME}"},
+    {"name": "trigger_status", "value": "{TRIGGER.STATUS}"},
+    {"name": "trigger_severity", "value": "{TRIGGER.SEVERITY}"},
+    {"name": "trigger_description", "value": "{TRIGGER.DESCRIPTION}"},
+    {"name": "trigger_url", "value": "{TRIGGER.URL}"},
+    {"name": "service", "value": "{HOST.NAME}"}
+  ],
+  "script": "var Webhook = {\n    run: function (value) {\n        var params = JSON.parse(value);\n        var url = params.url || 'http://ingest:8000/webhook/zabbix';\n        // Strip the routing key out of the body itself.\n        delete params.url;\n        var req = new HttpRequest();\n        req.addHeader('Content-Type: application/json');\n        req.addHeader('User-Agent: zabbix-webhook/alert-fin');\n        var body = JSON.stringify(params);\n        Zabbix.log(4, '[alert-fin] POST ' + url + ' body=' + body);\n        var resp = req.post(url, body);\n        var status = req.getStatus();\n        Zabbix.log(4, '[alert-fin] response status=' + status + ' body=' + resp);\n        if (status < 200 || status >= 300) {\n            throw 'ingest returned ' + status + ': ' + resp;\n        }\n        return resp;\n    }\n};\n\ntry {\n    return Webhook.run(value);\n} catch (err) {\n    Zabbix.log(3, '[alert-fin] webhook failed: ' + err);\n    throw 'Sending failed: ' + err;\n}\n",
+  "process_tags": "NO",
+  "show_event_menu": "NO",
+  "description": "Sends Zabbix problem/recovery events to the alert-fin ingest service. Body keys match what services/ingest/app/normalize.py::normalize_zabbix expects.",
+  "message_templates": [
+    {
+      "event_source": "TRIGGERS",
+      "recovery": "OPERATIONS",
+      "subject": "Problem: {EVENT.NAME}",
+      "message": "Problem started at {EVENT.TIME} on {EVENT.DATE}\nProblem name: {EVENT.NAME}\nHost: {HOST.NAME}\nSeverity: {EVENT.SEVERITY}\nOriginal problem ID: {EVENT.ID}\n{TRIGGER.URL}"
+    },
+    {
+      "event_source": "TRIGGERS",
+      "recovery": "RECOVERY_OPERATIONS",
+      "subject": "Resolved: {EVENT.NAME}",
+      "message": "Problem has been resolved at {EVENT.RECOVERY.TIME} on {EVENT.RECOVERY.DATE}\nProblem name: {EVENT.NAME}\nHost: {HOST.NAME}\nSeverity: {EVENT.SEVERITY}"
+    }
+  ]
+}

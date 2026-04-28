@@ -317,3 +317,116 @@ services:
     labels:
       logging: "promtail"
       service: "n8n"
+
+  # --- Zabbix stack ---------------------------------------------------------
+  # Dedicated Postgres for Zabbix's own state. We keep it separate from the
+  # main `postgres` (which holds incident_db) so a Zabbix schema migration
+  # can never collide with our Alembic migrations and so the failure domains
+  # are isolated. SQLite isn't supported by zabbix-server, hence Postgres.
+
+  zabbix-db:
+    image: postgres:16-alpine
+    container_name: alert-fin-zabbix-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${ZABBIX_DB_USER:-zabbix}
+      POSTGRES_PASSWORD: ${ZABBIX_DB_PASSWORD:-zabbix}
+      POSTGRES_DB: ${ZABBIX_DB_NAME:-zabbix}
+    volumes:
+      - zabbix_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${ZABBIX_DB_USER:-zabbix} -d ${ZABBIX_DB_NAME:-zabbix}"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    networks:
+      - incident_net
+
+  zabbix-server:
+    image: zabbix/zabbix-server-pgsql:alpine-7.0-latest
+    container_name: alert-fin-zabbix-server
+    restart: unless-stopped
+    environment:
+      DB_SERVER_HOST: zabbix-db
+      DB_SERVER_PORT: 5432
+      POSTGRES_USER: ${ZABBIX_DB_USER:-zabbix}
+      POSTGRES_PASSWORD: ${ZABBIX_DB_PASSWORD:-zabbix}
+      POSTGRES_DB: ${ZABBIX_DB_NAME:-zabbix}
+      ZBX_STARTPOLLERS: 5
+      ZBX_CACHESIZE: 64M
+      ZBX_HISTORYCACHESIZE: 32M
+    ports:
+      - "10051:10051"
+    depends_on:
+      zabbix-db:
+        condition: service_healthy
+    networks:
+      - incident_net
+    labels:
+      logging: "promtail"
+      service: "zabbix-server"
+
+  zabbix-web:
+    # Web UI / API frontend. The autoconfigurator hits it at
+    # http://zabbix-web:8080/api_jsonrpc.php; users hit http://localhost:8080.
+    image: zabbix/zabbix-web-nginx-pgsql:alpine-7.0-latest
+    container_name: alert-fin-zabbix-web
+    restart: unless-stopped
+    environment:
+      DB_SERVER_HOST: zabbix-db
+      DB_SERVER_PORT: 5432
+      POSTGRES_USER: ${ZABBIX_DB_USER:-zabbix}
+      POSTGRES_PASSWORD: ${ZABBIX_DB_PASSWORD:-zabbix}
+      POSTGRES_DB: ${ZABBIX_DB_NAME:-zabbix}
+      ZBX_SERVER_HOST: zabbix-server
+      ZBX_SERVER_NAME: alert-fin
+      PHP_TZ: ${GENERIC_TIMEZONE:-Europe/Moscow}
+    ports:
+      - "8080:8080"
+    depends_on:
+      zabbix-server:
+        condition: service_started
+      zabbix-db:
+        condition: service_healthy
+    networks:
+      - incident_net
+    labels:
+      logging: "promtail"
+      service: "zabbix-web"
+
+  zabbix-agent:
+    # Self-monitoring of the zabbix-server host. Useful so the demo has at
+    # least one always-green host visible in the UI by default.
+    image: zabbix/zabbix-agent2:alpine-7.0-latest
+    container_name: alert-fin-zabbix-agent
+    restart: unless-stopped
+    environment:
+      ZBX_SERVER_HOST: zabbix-server
+      ZBX_HOSTNAME: "Zabbix server"
+    depends_on:
+      - zabbix-server
+    networks:
+      - incident_net
+
+  zabbix-config:
+    # One-shot bootstrap: media type + demo hosts + action. Re-runs on every
+    # `docker compose up -d` and is fully idempotent.
+    build:
+      context: ./infra/zabbix/autoconfig
+      dockerfile: Dockerfile
+    container_name: alert-fin-zabbix-config
+    environment:
+      ZABBIX_URL: http://zabbix-web:8080/api_jsonrpc.php
+      ZABBIX_USER: Admin
+      ZABBIX_PASSWORD: zabbix
+      MAX_WAIT_SECONDS: "300"
+    volumes:
+      - ./infra/zabbix:/config:ro
+    depends_on:
+      zabbix-web:
+        condition: service_started
+      zabbix-server:
+        condition: service_started
+    restart: "no"
+    networks:
+      - incident_net
