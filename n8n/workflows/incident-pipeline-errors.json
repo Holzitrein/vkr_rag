@@ -1,0 +1,96 @@
+{
+  "name": "incident-pipeline-errors",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        160,
+        320
+      ],
+      "notes": "Fires when any workflow tagged with errorWorkflow=incident-pipeline-errors throws. Receives the failed execution's payload at $json."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Build a synthetic 'incident report' that the telegram formatter understands.\n// The bot expects the same {incident_id, report} shape /send normally takes.\n\nconst err = $json.execution || $json;\nconst trigger = $json.trigger || {};\nconst incidentId = (trigger.body && trigger.body.incident_id) || 0;\nconst service = (trigger.body && trigger.body.service) || 'unknown';\nconst nodeName = err.lastNodeExecuted || 'unknown';\nconst errMsg = (err.error && (err.error.message || err.error.description)) || 'неизвестная ошибка';\n\nreturn [\n  {\n    json: {\n      incident_id: incidentId,\n      report: {\n        summary: `Сбой пайплайна анализа инцидента #${incidentId} на узле «${nodeName}». Причина: ${errMsg.slice(0, 400)}.`,\n        severity_assessment: 'sev2',\n        hypotheses: [\n          {\n            title: 'Сбой n8n workflow',\n            explanation: `Узел «${nodeName}» вернул ошибку. Полный текст: ${errMsg.slice(0, 600)}.`,\n            confidence: 0.0,\n            sources: [{ kind: 'log', ref: `n8n: incident-pipeline → ${nodeName}` }]\n          }\n        ],\n        recommended_actions: [\n          {\n            title: 'Проверить логи n8n и нижестоящего сервиса',\n            details: 'docker compose logs --tail=100 n8n; затем сервис, на котором упал HTTP запрос.',\n            risk: 'low'\n          }\n        ],\n        blast_radius: {\n          affected_services: [service],\n          user_impact: 'Аналитика инцидента не сформирована, требуется ручной разбор.'\n        },\n        overall_confidence: 0.0,\n        llm_failed: true\n      }\n    }\n  }\n];"
+      },
+      "id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "name": "Build Error Report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        400,
+        320
+      ],
+      "notes": "Translates an n8n error event into a valid IncidentReport so the same /send endpoint can consume it. llm_failed=true triggers the ⚠ prefix in the formatter."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://telegram-bot:8000/send",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+      "name": "Telegram (Error)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        320
+      ],
+      "notes": "Best-effort error notification. If this also fails, the entry stays in n8n's executions log."
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Build Error Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Error Report": {
+      "main": [
+        [
+          {
+            "node": "Telegram (Error)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all"
+  },
+  "id": "incident-pipeline-errors",
+  "versionId": "1",
+  "meta": {
+    "instanceId": "alert-fin-n8n"
+  },
+  "pinData": {},
+  "staticData": null,
+  "triggerCount": 1,
+  "tags": [
+    {
+      "name": "alert-fin",
+      "id": "alert-fin"
+    }
+  ]
+}

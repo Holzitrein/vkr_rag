@@ -137,7 +137,9 @@ services:
       PROMPT_VERSION: ${PROMPT_VERSION:-v1}
       PROMPTS_DIR: /app/prompts
       TELEGRAM_SEND_URL: ${TELEGRAM_SEND_URL:-http://telegram-bot:8000/send}
-      TELEGRAM_SEND_ENABLED: ${TELEGRAM_SEND_ENABLED:-true}
+      # In the canonical pipeline n8n dispatches to telegram; LLM's direct call
+      # is a fallback that you flip on if n8n is down.
+      TELEGRAM_SEND_ENABLED: ${TELEGRAM_SEND_ENABLED:-false}
       LOG_LEVEL: INFO
     volumes:
       - ./prompts:/app/prompts:ro
@@ -273,3 +275,45 @@ services:
     labels:
       logging: "promtail"
       service: "grafana"
+
+  n8n:
+    # Pinned to a recent stable; keep in sync with what the workflow JSONs were
+    # exported from to avoid silent schema drift.
+    image: n8nio/n8n:1.68.0
+    container_name: alert-fin-n8n
+    restart: unless-stopped
+    environment:
+      # Basic auth gate — admin/admin by default, override in .env for anything real.
+      N8N_BASIC_AUTH_ACTIVE: ${N8N_BASIC_AUTH_ACTIVE:-true}
+      N8N_BASIC_AUTH_USER: ${N8N_BASIC_AUTH_USER:-admin}
+      N8N_BASIC_AUTH_PASSWORD: ${N8N_BASIC_AUTH_PASSWORD:-admin}
+      GENERIC_TIMEZONE: ${GENERIC_TIMEZONE:-Europe/Moscow}
+      # SQLite is plenty for a demo and avoids needing a second postgres role.
+      DB_TYPE: sqlite
+      # Webhook URL shown in the UI — set to localhost so 'Test URL' is clickable
+      # for the operator. The ingest service calls n8n on the docker network DNS
+      # name (http://n8n:5678/...) regardless of this value.
+      WEBHOOK_URL: http://localhost:5678/
+      # Quality-of-life: kill n8n's outbound telemetry, version-check pings, and
+      # the "personalize your experience" wizard.
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
+      N8N_PERSONALIZATION_ENABLED: "false"
+      N8N_HIRING_BANNER_ENABLED: "false"
+      N8N_TEMPLATES_ENABLED: "false"
+      # Run task code in a dedicated process pool (n8n's recommended setup since 1.55).
+      N8N_RUNNERS_ENABLED: "true"
+      # Workflows are imported from /workflows by entrypoint.sh on every boot.
+      WORKFLOWS_DIR: /workflows
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./n8n/workflows:/workflows:ro
+      - ./n8n/entrypoint.sh:/docker-entrypoint-custom.sh:ro
+    entrypoint: ["/bin/sh", "/docker-entrypoint-custom.sh"]
+    ports:
+      - "5678:5678"
+    networks:
+      - incident_net
+    labels:
+      logging: "promtail"
+      service: "n8n"

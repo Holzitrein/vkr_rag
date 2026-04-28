@@ -1,0 +1,224 @@
+{
+  "name": "incident-pipeline",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "incident",
+        "responseMode": "onReceived",
+        "responseData": "noData",
+        "responseCode": 202,
+        "options": {}
+      },
+      "id": "11111111-1111-4111-8111-111111111111",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        160,
+        320
+      ],
+      "webhookId": "incident-pipeline-incident",
+      "notes": "Receives outbox payload from ingest: {incident_id, fingerprint, source, service, severity}. Replies 202 immediately; the rest of the workflow runs asynchronously."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://context-collector:8000/collect",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"incident_id\": {{ $json.body.incident_id }}\n}",
+        "options": {
+          "timeout": 35000,
+          "response": {
+            "response": {
+              "neverError": false
+            }
+          }
+        }
+      },
+      "id": "22222222-2222-4222-8222-222222222222",
+      "name": "Collect Context",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        400,
+        320
+      ],
+      "notes": "POST /collect → returns {bundle, meta}. 30s budget total (per-source timeouts inside collector)."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://llm:8000/generate",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"incident_id\": {{ $('Webhook').item.json.body.incident_id }},\n  \"context_bundle\": {{ JSON.stringify($json.bundle) }}\n}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "33333333-3333-4333-8333-333333333333",
+      "name": "LLM Generate",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        320
+      ],
+      "notes": "POST /generate → returns {report_id, incident_id, report, meta}. 60s budget covers OpenAI call or stub. On failure (5xx or timeout), the LLM service itself returns a fallback report with llm_failed=true; we still get a 200 in that case."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "cond-llm-failed",
+              "leftValue": "={{ $json.report.llm_failed }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "44444444-4444-4444-8444-444444444444",
+      "name": "IF llm_failed",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        920,
+        320
+      ],
+      "notes": "True branch: fallback-marked report (the formatter prefixes ⚠ Низкая уверенность). False branch: happy path. Both currently call the same /send; the split exists for visual clarity and future divergence (e.g. PagerDuty escalation on fallback)."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://telegram-bot:8000/send",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"incident_id\": {{ $('Webhook').item.json.body.incident_id }},\n  \"report\": {{ JSON.stringify($('LLM Generate').item.json.report) }}\n}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "55555555-5555-4555-8555-555555555555",
+      "name": "Telegram (Fallback)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1180,
+        200
+      ],
+      "notes": "Same call as the happy path; kept separate so a future 'escalate' node can hook in here without touching the success branch."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://telegram-bot:8000/send",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"incident_id\": {{ $('Webhook').item.json.body.incident_id }},\n  \"report\": {{ JSON.stringify($('LLM Generate').item.json.report) }}\n}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "66666666-6666-4666-8666-666666666666",
+      "name": "Telegram (Happy)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1180,
+        440
+      ],
+      "notes": "Renders and sends the report. With TELEGRAM_DRY_RUN=1 (default), the bot appends to /tmp/sent.json instead of calling Bot API."
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Collect Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collect Context": {
+      "main": [
+        [
+          {
+            "node": "LLM Generate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LLM Generate": {
+      "main": [
+        [
+          {
+            "node": "IF llm_failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF llm_failed": {
+      "main": [
+        [
+          {
+            "node": "Telegram (Fallback)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Telegram (Happy)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "saveExecutionProgress": true,
+    "saveManualExecutions": true,
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "errorWorkflow": "incident-pipeline-errors"
+  },
+  "id": "incident-pipeline",
+  "versionId": "1",
+  "meta": {
+    "instanceId": "alert-fin-n8n"
+  },
+  "pinData": {},
+  "staticData": null,
+  "triggerCount": 1,
+  "tags": [
+    {
+      "name": "alert-fin",
+      "id": "alert-fin"
+    }
+  ]
+}

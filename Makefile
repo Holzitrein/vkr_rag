@@ -1,4 +1,4 @@
-.PHONY: help up down restart logs ps seed demo trigger recover psql test lint fmt up-elastic e2e clean
+.PHONY: help up down restart logs ps seed demo trigger recover psql test lint fmt up-elastic e2e clean n8n-import sent
 
 PROJECT       := alert-fin
 COMPOSE_BASE  := docker compose -p $(PROJECT)
@@ -37,6 +37,13 @@ trigger: ## Trigger a chaos scenario: make trigger SCENARIO=payment-5xx
 
 recover: ## Reset all chaos effects
 	curl -fsS -X POST http://localhost:8090/recover
+
+n8n-import: ## Re-import + reactivate n8n workflows from n8n/workflows/
+	$(COMPOSE_BASE) restart n8n
+	@echo "n8n restarted; entrypoint imports & activates everything in n8n/workflows/."
+
+sent: ## Show last few messages the telegram-bot has 'sent' (DRY_RUN sink)
+	$(COMPOSE_BASE) exec telegram-bot sh -c "cat /tmp/sent.json 2>/dev/null | tail -c 8000 || echo '[]'"
 
 psql: ## Open psql shell inside postgres container
 	$(COMPOSE_BASE) exec postgres psql -U $${POSTGRES_USER:-incident} -d $${POSTGRES_DB:-incident_db}
