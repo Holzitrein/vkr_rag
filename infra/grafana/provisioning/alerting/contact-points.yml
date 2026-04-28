@@ -1,0 +1,15 @@
+apiVersion: 1
+
+contactPoints:
+  - orgId: 1
+    name: webhook-ingest
+    receivers:
+      - uid: webhook-ingest-uid
+        type: webhook
+        disableResolveMessage: false
+        settings:
+          url: http://ingest:8000/webhook/grafana
+          httpMethod: POST
+          # Grafana sends its native alert payload — ingest's grafana parser
+          # understands this shape via the `alerts` array.
+          maxAlerts: 0

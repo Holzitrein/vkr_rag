@@ -1,0 +1,36 @@
+# Alertmanager — single-receiver setup that forwards every firing alert
+# to our ingest service. The webhook payload is the standard Alertmanager v4 JSON;
+# the ingest service understands both Grafana and Alertmanager shapes (both are
+# `alerts: [...]` arrays with `labels`/`annotations`).
+
+global:
+  resolve_timeout: 5m
+
+route:
+  group_by: ["alertname", "service"]
+  group_wait: 10s
+  group_interval: 30s
+  repeat_interval: 1h
+  receiver: webhook_ingest
+  routes:
+    # Critical alerts skip grouping delays for faster reaction.
+    - matchers:
+        - severity="critical"
+      group_wait: 0s
+      group_interval: 15s
+      receiver: webhook_ingest
+
+receivers:
+  - name: webhook_ingest
+    webhook_configs:
+      - url: http://ingest:8000/webhook/grafana
+        send_resolved: true
+        max_alerts: 0  # no cap
+
+inhibit_rules:
+  # If a service is fully down, don't pile on with HighErrorRate / HighLatency.
+  - source_matchers:
+      - alertname="ServiceDown"
+    target_matchers:
+      - alertname=~"HighErrorRate|HighLatency"
+    equal: ["service"]

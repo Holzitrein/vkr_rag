@@ -1,0 +1,15 @@
+apiVersion: 1
+
+providers:
+  - name: 'alert-fin'
+    orgId: 1
+    folder: 'Alert-Fin'
+    folderUid: alert-fin
+    type: file
+    disableDeletion: false
+    editable: true
+    updateIntervalSeconds: 30
+    allowUiUpdates: true
+    options:
+      path: /var/lib/grafana/dashboards
+      foldersFromFilesStructure: false

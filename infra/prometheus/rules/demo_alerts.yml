@@ -1,0 +1,83 @@
+groups:
+  - name: demo_service_health
+    interval: 30s
+    rules:
+      - alert: HighErrorRate
+        # >5% 5xx over the last 2 minutes, sustained for 1 minute.
+        expr: |
+          (
+            sum by (service) (rate(http_requests_total{status=~"5.."}[2m]))
+            /
+            sum by (service) (rate(http_requests_total[2m]))
+          ) > 0.05
+        for: 1m
+        labels:
+          severity: critical
+          team: sre
+        annotations:
+          summary: "High 5xx error rate on {{ $labels.service }}"
+          description: "{{ $labels.service }} is returning >5% 5xx responses over the last 2 minutes (current value: {{ $value | humanizePercentage }})."
+
+      - alert: HighLatency
+        # p95 latency > 1s sustained for 2 minutes.
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (service, le) (rate(http_request_duration_seconds_bucket[2m]))
+          ) > 1
+        for: 2m
+        labels:
+          severity: warning
+          team: sre
+        annotations:
+          summary: "High p95 latency on {{ $labels.service }}"
+          description: "{{ $labels.service }} p95 request latency is above 1s (current: {{ $value | humanizeDuration }})."
+
+      - alert: ServiceDown
+        # Prometheus has not been able to scrape this target for 1 minute.
+        expr: up{job=~"demo-.*"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          team: sre
+        annotations:
+          summary: "Service {{ $labels.service }} is down"
+          description: "Prometheus has been unable to scrape {{ $labels.service }} ({{ $labels.instance }}) for 1 minute."
+
+      - alert: DBPoolExhausted
+        # >=80% of the configured DB pool slots are busy for 1 minute.
+        expr: |
+          (db_pool_in_use / db_pool_size) > 0.8
+        for: 1m
+        labels:
+          severity: warning
+          team: sre
+        annotations:
+          summary: "DB connection pool nearly exhausted on {{ $labels.service }}"
+          description: "{{ $labels.service }} DB pool utilization is {{ $value | humanizePercentage }} (>80%) for 1 minute."
+
+  - name: pipeline_health
+    interval: 30s
+    rules:
+      - alert: PipelineServiceDown
+        expr: up{job=~"incident-.*"} == 0
+        for: 2m
+        labels:
+          severity: warning
+          team: sre
+          component: pipeline
+        annotations:
+          summary: "Pipeline service {{ $labels.service }} is down"
+          description: "Internal incident pipeline service {{ $labels.service }} is unreachable for 2 minutes."
+
+      - alert: OutboxBacklog
+        # Ingest outbox is falling behind — n8n unreachable or pipeline broken.
+        expr: outbox_pending > 50
+        for: 5m
+        labels:
+          severity: warning
+          team: sre
+          component: pipeline
+        annotations:
+          summary: "Ingest outbox backlog is growing"
+          description: "Outbox has {{ $value }} unprocessed entries — n8n or downstream pipeline may be unhealthy."
