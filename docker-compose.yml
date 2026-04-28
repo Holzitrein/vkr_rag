@@ -95,6 +95,33 @@ services:
       logging: "promtail"
       service: "ingest"
 
+  context-collector:
+    build:
+      context: ./services/context-collector
+      dockerfile: Dockerfile
+    container_name: alert-fin-context-collector
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql://incident:incident@postgres:5432/incident_db}
+      LOKI_URL: ${LOKI_URL:-http://loki:3100}
+      PROMETHEUS_URL: ${PROMETHEUS_URL:-http://prometheus:9090}
+      LOGS_BACKEND: ${LOGS_BACKEND:-loki}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_STUB_MODE: ${OPENAI_STUB_MODE:-1}
+      LOG_LEVEL: INFO
+    ports:
+      - "8020:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrator:
+        condition: service_completed_successfully
+    networks:
+      - incident_net
+    labels:
+      logging: "promtail"
+      service: "context-collector"
+
   prometheus:
     image: prom/prometheus:v2.55.0
     container_name: alert-fin-prometheus
