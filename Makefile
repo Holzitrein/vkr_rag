@@ -28,8 +28,8 @@ logs: ## Tail logs of the base stack
 ps: ## Show running containers
 	$(COMPOSE_DEMO) ps
 
-seed: ## Load runbooks into pgvector (idempotent)
-	$(COMPOSE_BASE) run --rm ingest python -m seed.load_runbooks
+seed: ## Load runbooks into pgvector (idempotent, stub-aware)
+	$(COMPOSE_BASE) --profile seed run --rm seed
 
 trigger: ## Trigger a chaos scenario: make trigger SCENARIO=payment-5xx
 	@if [ -z "$(SCENARIO)" ]; then echo "Usage: make trigger SCENARIO=<name>"; exit 1; fi

@@ -52,6 +52,25 @@ services:
     networks:
       - incident_net
 
+  seed:
+    build:
+      context: ./seed
+      dockerfile: Dockerfile
+    container_name: alert-fin-seed
+    profiles: ["seed"]
+    environment:
+      DATABASE_URL_SYNC: ${DATABASE_URL_SYNC:-postgresql+psycopg://incident:incident@postgres:5432/incident_db}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_STUB_MODE: ${OPENAI_STUB_MODE:-1}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrator:
+        condition: service_completed_successfully
+    networks:
+      - incident_net
+    restart: "no"
+
   ingest:
     build:
       context: ./services/ingest
