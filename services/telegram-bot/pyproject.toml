@@ -1,0 +1,30 @@
+[project]
+name = "telegram-bot"
+version = "0.1.0"
+description = "Two-headed service: FastAPI /send + aiogram polling for SRE commands"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
+    "pydantic>=2.8",
+    "pydantic-settings>=2.5",
+    "structlog>=24.4",
+    "prometheus-client>=0.21",
+    "asyncpg>=0.29",
+    "aiogram>=3.13",
+    "orjson>=3.10",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "ruff>=0.6",
+]
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"

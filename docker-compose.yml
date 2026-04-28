@@ -154,6 +154,32 @@ services:
       logging: "promtail"
       service: "llm"
 
+  telegram-bot:
+    build:
+      context: ./services/telegram-bot
+      dockerfile: Dockerfile
+    container_name: alert-fin-telegram-bot
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql://incident:incident@postgres:5432/incident_db}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+      TELEGRAM_DRY_RUN: ${TELEGRAM_DRY_RUN:-1}
+      DRY_RUN_PATH: /tmp/sent.json
+      LOG_LEVEL: INFO
+    ports:
+      - "8040:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrator:
+        condition: service_completed_successfully
+    networks:
+      - incident_net
+    labels:
+      logging: "promtail"
+      service: "telegram-bot"
+
   prometheus:
     image: prom/prometheus:v2.55.0
     container_name: alert-fin-prometheus
