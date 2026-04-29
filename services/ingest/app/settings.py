@@ -20,7 +20,10 @@ class Settings(BaseSettings):
         description="Where outbox worker posts incident notifications",
     )
 
-    webhook_secret: str = Field(default="", description="HMAC-SHA256 secret; empty disables verification")
+    webhook_secret: str = Field(
+        default="",
+        description="HMAC-SHA256 secret; empty disables verification",
+    )
 
     outbox_poll_interval_seconds: float = 2.0
     outbox_max_attempts: int = 10

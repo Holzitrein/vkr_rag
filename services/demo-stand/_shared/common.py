@@ -1,6 +1,7 @@
 """Shared bits for demo microservices: structured logging, /healthz, /metrics,
 chaos flags, Prometheus middleware, default HTTP request/duration metrics.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -8,7 +9,7 @@ import logging
 import os
 import sys
 import time
-from typing import Awaitable, Callable
+from collections.abc import Awaitable, Callable
 
 import structlog
 from fastapi import FastAPI, HTTPException, Request, Response
@@ -56,7 +57,11 @@ class PrometheusMiddleware(BaseHTTPMiddleware):
         super().__init__(app)
         self.service = service
 
-    async def dispatch(self, request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
+    async def dispatch(
+        self,
+        request: Request,
+        call_next: Callable[[Request], Awaitable[Response]],
+    ) -> Response:
         start = time.perf_counter()
         response = await call_next(request)
         path = request.scope.get("route").path if request.scope.get("route") else request.url.path  # type: ignore[union-attr]
@@ -64,9 +69,9 @@ class PrometheusMiddleware(BaseHTTPMiddleware):
         http_requests_total.labels(
             service=self.service, method=request.method, path=path, status=str(response.status_code)
         ).inc()
-        http_request_duration_seconds.labels(
-            service=self.service, method=request.method, path=path
-        ).observe(duration)
+        http_request_duration_seconds.labels(service=self.service, method=request.method, path=path).observe(
+            duration
+        )
         return response
 
 
@@ -175,10 +180,12 @@ def install_chaos_routes(app: FastAPI, state: ChaosState, log: structlog.stdlib.
     @app.post("/_chaos/exit")
     async def chaos_exit() -> dict:
         log.warning("chaos.exit_requested")
+
         # Schedule exit after returning the response.
         async def _exit() -> None:
             await asyncio.sleep(0.5)
             os._exit(137)
+
         asyncio.create_task(_exit())
         return {"exiting": True}
 

@@ -3,6 +3,7 @@
 We follow §5.4 of the spec: severity emoji prefix, optional ⚠ marker when
 `llm_failed=true`, sections for hypotheses / actions / blast radius.
 """
+
 from __future__ import annotations
 
 import html

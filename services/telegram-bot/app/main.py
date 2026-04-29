@@ -4,6 +4,7 @@ We launch both in the same asyncio event loop via `asyncio.gather`. The bot
 dispatcher is optional — when no `TELEGRAM_BOT_TOKEN` is set, we skip polling
 entirely and run only the HTTP head (DRY_RUN mode is the default for demo).
 """
+
 from __future__ import annotations
 
 import asyncio

@@ -1,4 +1,5 @@
 """HTTP /send endpoint that the LLM service calls after persisting a report."""
+
 from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException, Request

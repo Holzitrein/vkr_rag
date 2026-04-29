@@ -11,7 +11,6 @@ from .db import session_scope
 from .observability import log, outbox_pending, outbox_sent_total
 from .settings import settings
 
-
 SELECT_PENDING = text(
     """
     SELECT id, incident_id, payload, attempts
@@ -50,9 +49,14 @@ async def _post_to_n8n(client: httpx.AsyncClient, payload: dict[str, Any]) -> No
 async def _process_batch(client: httpx.AsyncClient) -> int:
     processed = 0
     async with session_scope() as session:
-        rows = (await session.execute(SELECT_PENDING, {"max_attempts": settings.outbox_max_attempts})).mappings().all()
+        result = await session.execute(
+            SELECT_PENDING, {"max_attempts": settings.outbox_max_attempts}
+        )
+        rows = result.mappings().all()
         for row in rows:
-            payload = row["payload"] if isinstance(row["payload"], dict) else json.loads(row["payload"])
+            payload = row["payload"]
+            if not isinstance(payload, dict):
+                payload = json.loads(payload)
             try:
                 await _post_to_n8n(client, payload)
                 await session.execute(MARK_SENT, {"id": row["id"]})
@@ -91,6 +95,9 @@ async def outbox_worker_loop(stop_event: asyncio.Event) -> None:
             except Exception as exc:  # noqa: BLE001 — worker must never die silently
                 log.error("outbox.loop_error", error=str(exc), exc_info=True)
             try:
-                await asyncio.wait_for(stop_event.wait(), timeout=settings.outbox_poll_interval_seconds)
-            except asyncio.TimeoutError:
+                await asyncio.wait_for(
+                    stop_event.wait(),
+                    timeout=settings.outbox_poll_interval_seconds,
+                )
+            except TimeoutError:
                 continue

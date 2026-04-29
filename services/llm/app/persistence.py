@@ -1,4 +1,5 @@
 """Insert the generated report into the `reports` table and return its id."""
+
 from __future__ import annotations
 
 import json

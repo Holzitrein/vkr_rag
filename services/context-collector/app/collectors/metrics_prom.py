@@ -4,6 +4,7 @@ The set of queries is hand-tuned for the demo stack — we want to give the LLM
 a "scorecard" view: RPS, 5xx ratio, p95 latency, plus a couple of optional
 service-specific metrics (DB pool, payment errors).
 """
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone

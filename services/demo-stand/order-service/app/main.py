@@ -4,9 +4,6 @@ import os
 import uuid
 
 import httpx
-from fastapi import FastAPI, HTTPException
-from prometheus_client import Counter
-
 from _shared.common import (
     ChaosState,
     PrometheusMiddleware,
@@ -15,6 +12,8 @@ from _shared.common import (
     install_default_routes,
     maybe_chaos_inject,
 )
+from fastapi import FastAPI, HTTPException
+from prometheus_client import Counter
 
 SERVICE = "order-service"
 log = configure_logging(SERVICE)

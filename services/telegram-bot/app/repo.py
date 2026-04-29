@@ -1,4 +1,5 @@
 """SELECT helpers for SRE-facing /history and /incident commands."""
+
 from __future__ import annotations
 
 import json

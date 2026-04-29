@@ -1,4 +1,5 @@
 """Pull recent log lines for the affected service from Loki."""
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone

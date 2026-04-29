@@ -19,6 +19,7 @@ Both paths assert the same exit conditions: a row in `reports` for the
 incident, and at least one new entry in the telegram-bot's dry-run sink
 mentioning that incident id.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -53,9 +54,7 @@ pytestmark = [pytest.mark.e2e, pytest.mark.usefixtures("wait_for_stack")]
 # ---------------------------------------------------------------------------
 
 
-async def _post_webhook_with_unique_fingerprint(
-    client: httpx.AsyncClient, fixture_name: str
-) -> str:
+async def _post_webhook_with_unique_fingerprint(client: httpx.AsyncClient, fixture_name: str) -> str:
     """Load a fixture and rewrite alertname/startsAt so each run lands a NEW
     incident (otherwise the fingerprint dedup kicks in and we see a 'duplicate'
     log line instead of a row in `incidents`)."""
@@ -134,9 +133,7 @@ async def _wait_for_telegram_send(
         except Exception as exc:  # noqa: BLE001
             log.warning("telegram /sent fetch failed: %s", exc)
         await asyncio.sleep(1.0)
-    raise AssertionError(
-        f"no telegram dry-run entry for incident {incident_id} appeared in {timeout}s"
-    )
+    raise AssertionError(f"no telegram dry-run entry for incident {incident_id} appeared in {timeout}s")
 
 
 # ---------------------------------------------------------------------------
@@ -157,8 +154,12 @@ async def test_synthetic_webhook_to_telegram(
     log.info("incident persisted: id=%s", incident_id)
 
     report = await _wait_for_report(db_pool, incident_id, timeout=PIPELINE_TIMEOUT_SECONDS)
-    log.info("report persisted: id=%s llm_failed=%s model=%s",
-             report["id"], report["llm_failed"], report["llm_model"])
+    log.info(
+        "report persisted: id=%s llm_failed=%s model=%s",
+        report["id"],
+        report["llm_failed"],
+        report["llm_model"],
+    )
 
     payload = report["payload"]
     assert isinstance(payload.get("summary"), str) and payload["summary"], "summary must be non-empty"
@@ -167,14 +168,16 @@ async def test_synthetic_webhook_to_telegram(
     for h in hyps:
         assert h.get("title"), "every hypothesis needs a title"
         assert h.get("sources"), f"every hypothesis needs ≥1 source, missing in {h.get('title')!r}"
-    assert payload.get("severity_assessment") in {"sev1", "sev2", "sev3", "sev4"}, \
+    assert payload.get("severity_assessment") in {"sev1", "sev2", "sev3", "sev4"}, (
         f"unexpected severity: {payload.get('severity_assessment')!r}"
+    )
     assert "blast_radius" in payload, "blast_radius missing"
 
     sent = await _wait_for_telegram_send(http_client, incident_id, baseline_telegram_count, timeout=30.0)
     log.info("telegram entry seen: mode=%s", sent.get("mode"))
-    assert f"Инцидент #{incident_id}" in sent.get("html", ""), \
+    assert f"Инцидент #{incident_id}" in sent.get("html", ""), (
         "Telegram html should contain the rendered incident header"
+    )
 
 
 @pytest.mark.skipif(

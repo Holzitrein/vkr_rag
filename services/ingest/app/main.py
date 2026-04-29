@@ -27,7 +27,7 @@ async def lifespan(app: FastAPI):
         stop_event.set()
         try:
             await asyncio.wait_for(worker, timeout=5.0)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             worker.cancel()
 
 

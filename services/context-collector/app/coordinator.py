@@ -4,6 +4,7 @@ The coordinator never raises on a single source failure: each error is recorded
 in `collection_meta.errors` and the bundle continues with whatever succeeded.
 This matches the §6.3 design — the LLM is expected to handle missing context.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -72,7 +73,7 @@ def _apply_char_budget(
     truncated = {"logs": False, "metrics": False, "rag": False}
 
     def total_chars() -> int:
-        n = sum(len(l.line) for l in logs)
+        n = sum(len(entry.line) for entry in logs)
         n += sum(len(s.points) * 32 for s in metrics)
         n += sum(len(c.content) for c in rag)
         return n
@@ -132,7 +133,10 @@ async def collect_for(incident_id: int) -> ContextBundle:
     rag: list[RagChunk] = list(_safe("rag", []))
 
     logs, metrics, rag, truncated = _apply_char_budget(
-        logs, metrics, rag, settings.bundle_char_budget,
+        logs,
+        metrics,
+        rag,
+        settings.bundle_char_budget,
     )
 
     bundle = ContextBundle(

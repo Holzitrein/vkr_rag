@@ -10,6 +10,7 @@ Two modes:
 Errors from the real path are caught and converted to a graceful fallback
 report with `llm_failed=true`, so the pipeline never breaks at this stage.
 """
+
 from __future__ import annotations
 
 import json
@@ -49,6 +50,7 @@ class LLMResult:
 
 
 # ---------- Stub path ----------
+
 
 def _build_stub_report(bundle: ContextBundle) -> dict:
     """Compose a believable report from the bundle. Must satisfy IncidentReport schema."""
@@ -90,7 +92,7 @@ def _build_stub_report(bundle: ContextBundle) -> dict:
             "title": "Проверить логи последних 5 минут",
             "details": (
                 "В Grafana → Loki выполнить запрос "
-                f"`{{service=\"{incident.service}\"}} | json | level=\"error\"` для поиска "
+                f'`{{service="{incident.service}"}} | json | level="error"` для поиска '
                 "первого падающего вызова и корреляции с алертом."
             ),
             "risk": "low",
@@ -128,7 +130,7 @@ def _build_stub_report(bundle: ContextBundle) -> dict:
                 "sources": sources_for_h1,
             },
             {
-                "title": f"Возможное влияние upstream-зависимости",
+                "title": "Возможное влияние upstream-зависимости",
                 "explanation": h2_explanation,
                 "confidence": 0.35,
                 "sources": [
@@ -138,7 +140,9 @@ def _build_stub_report(bundle: ContextBundle) -> dict:
         ],
         "recommended_actions": actions,
         "blast_radius": {
-            "affected_services": sorted({incident.service, *(s for s in incident.labels.values() if "-" in s)}),
+            "affected_services": sorted(
+                {incident.service, *(s for s in incident.labels.values() if "-" in s)}
+            ),
             "user_impact": (
                 "Пользовательский поток checkout может задерживаться. "
                 "Точная оценка требует данных из real-LLM анализа."
@@ -150,6 +154,7 @@ def _build_stub_report(bundle: ContextBundle) -> dict:
 
 
 # ---------- Real path ----------
+
 
 def _build_fallback_report(bundle: ContextBundle, error: str) -> dict:
     """Marker report when the real LLM path fails — `llm_failed=true`."""
@@ -223,6 +228,7 @@ def _real_call(messages: list[dict[str, str]]) -> tuple[dict, int, int]:
 
 # ---------- Entry point ----------
 
+
 def generate(bundle: ContextBundle, messages: list[dict[str, str]], est_input_tokens: int) -> LLMResult:
     """Entry point — picks stub or real and returns a uniform LLMResult."""
     start = time.perf_counter()
@@ -254,7 +260,9 @@ def generate(bundle: ContextBundle, messages: list[dict[str, str]], est_input_to
         llm_input_tokens_total.inc(in_tok or est_input_tokens)
         llm_output_tokens_total.inc(out_tok)
         llm_latency_seconds.observe(time.perf_counter() - start)
-        log.info("llm.ok", model=settings.llm_model, in_tokens=in_tok, out_tokens=out_tok, latency_ms=latency_ms)
+        log.info(
+            "llm.ok", model=settings.llm_model, in_tokens=in_tok, out_tokens=out_tok, latency_ms=latency_ms
+        )
         return LLMResult(
             report_dict=parsed,
             input_tokens=in_tok or est_input_tokens,

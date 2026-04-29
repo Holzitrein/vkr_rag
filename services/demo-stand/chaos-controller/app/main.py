@@ -5,8 +5,6 @@ import os
 from contextlib import asynccontextmanager
 
 import httpx
-from fastapi import FastAPI, HTTPException
-
 from _shared.common import (
     ChaosState,
     PrometheusMiddleware,
@@ -14,6 +12,7 @@ from _shared.common import (
     install_chaos_routes,
     install_default_routes,
 )
+from fastapi import FastAPI, HTTPException
 
 SERVICE = "chaos-controller"
 log = configure_logging(SERVICE)
@@ -29,11 +28,11 @@ LOAD_RPS = float(os.environ.get("DEMO_LOAD_RPS", "10"))
 # Each scenario is a list of (target_url, chaos_path) calls executed sequentially.
 SCENARIOS: dict[str, list[tuple[str, str]]] = {
     "payment-high-latency": [(PAYMENT, "/_chaos/high-latency/1")],
-    "payment-5xx":          [(PAYMENT, "/_chaos/error-rate/0.5")],
-    "payment-down":         [(PAYMENT, "/_chaos/exit")],
-    "order-cpu-spike":      [(ORDER, "/_chaos/cpu-spike/1")],
-    "db-pool-exhausted":    [(INVENTORY, "/_chaos/db-hog/1")],
-    "inventory-oom":        [(INVENTORY, "/_chaos/oom/1")],
+    "payment-5xx": [(PAYMENT, "/_chaos/error-rate/0.5")],
+    "payment-down": [(PAYMENT, "/_chaos/exit")],
+    "order-cpu-spike": [(ORDER, "/_chaos/cpu-spike/1")],
+    "db-pool-exhausted": [(INVENTORY, "/_chaos/db-hog/1")],
+    "inventory-oom": [(INVENTORY, "/_chaos/oom/1")],
     "cascading-failures": [
         (PAYMENT, "/_chaos/error-rate/0.7"),
         (PAYMENT, "/_chaos/high-latency/1"),
@@ -64,7 +63,7 @@ async def _load_generator(stop: asyncio.Event) -> None:
                 pass  # noqa: S110 — load generator should never crash on user-induced chaos
             try:
                 await asyncio.wait_for(stop.wait(), timeout=interval)
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 continue
 
 

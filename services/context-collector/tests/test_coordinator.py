@@ -34,7 +34,10 @@ def test_budget_under_limit_passes_through():
     metrics = [_series(5)]
     rag = [_chunk("rag" * 10)]
     out_logs, out_metrics, out_rag, truncated = _apply_char_budget(
-        list(logs), list(metrics), list(rag), budget=100_000,
+        list(logs),
+        list(metrics),
+        list(rag),
+        budget=100_000,
     )
     assert len(out_logs) == 3
     assert len(out_metrics) == 1

@@ -1,6 +1,7 @@
 """Raw-SQL repository helpers. We skip ORM mapping to stay close to the explicit DDL
 (including partitioned tables, where SQLAlchemy's ORM gets awkward).
 """
+
 from __future__ import annotations
 
 from typing import Any
@@ -9,7 +10,6 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .schemas.alert import NormalizedAlert
-
 
 INSERT_INCIDENT_SQL = text(
     """

@@ -9,6 +9,7 @@ Usage (inside the ingest container):
 Outside docker (for local dev):
     DATABASE_URL_SYNC=postgresql+psycopg://... uv run python -m seed.load_runbooks
 """
+
 from __future__ import annotations
 
 import argparse
@@ -83,9 +84,9 @@ def _connect() -> psycopg.Connection:
     if not url:
         raise SystemExit("DATABASE_URL_SYNC (or DATABASE_URL) must be set")
     if url.startswith("postgresql+psycopg://"):
-        url = "postgresql://" + url[len("postgresql+psycopg://"):]
+        url = "postgresql://" + url[len("postgresql+psycopg://") :]
     elif url.startswith("postgresql+asyncpg://"):
-        url = "postgresql://" + url[len("postgresql+asyncpg://"):]
+        url = "postgresql://" + url[len("postgresql+asyncpg://") :]
     return psycopg.connect(url, autocommit=False, row_factory=dict_row)
 
 

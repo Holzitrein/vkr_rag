@@ -1,4 +1,5 @@
 """Retrieve top-K runbook chunks closest to the incident summary."""
+
 from __future__ import annotations
 
 from ..db import get_pool

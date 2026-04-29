@@ -1,4 +1,5 @@
 """JSON Schema + business-rule validation for LLM-produced reports."""
+
 from __future__ import annotations
 
 import json
@@ -44,8 +45,7 @@ def validate(report_dict: dict) -> list[str]:
         overall = float(report_dict.get("overall_confidence", 0))
         if overall - max_h > 0.4:
             errors.append(
-                f"overall_confidence={overall:.2f} much higher than max hypothesis "
-                f"confidence={max_h:.2f}",
+                f"overall_confidence={overall:.2f} much higher than max hypothesis confidence={max_h:.2f}",
             )
 
     return errors

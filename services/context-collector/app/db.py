@@ -1,4 +1,5 @@
 """asyncpg pool — read-only access to incidents and runbook_chunks."""
+
 from __future__ import annotations
 
 import asyncpg
@@ -12,7 +13,7 @@ def _strip_driver(url: str) -> str:
     """asyncpg accepts postgres URLs without the SQLAlchemy driver suffix."""
     for prefix in ("postgresql+asyncpg://", "postgresql+psycopg://"):
         if url.startswith(prefix):
-            return "postgresql://" + url[len(prefix):]
+            return "postgresql://" + url[len(prefix) :]
     return url
 
 

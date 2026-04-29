@@ -1,4 +1,5 @@
 """asyncpg pool for the llm-service — INSERTs into the reports table."""
+
 from __future__ import annotations
 
 import asyncpg
@@ -11,7 +12,7 @@ _POOL: asyncpg.Pool | None = None
 def _strip_driver(url: str) -> str:
     for prefix in ("postgresql+asyncpg://", "postgresql+psycopg://"):
         if url.startswith(prefix):
-            return "postgresql://" + url[len(prefix):]
+            return "postgresql://" + url[len(prefix) :]
     return url
 
 

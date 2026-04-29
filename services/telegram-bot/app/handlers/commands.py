@@ -1,4 +1,5 @@
 """aiogram command handlers — /start /help /history /incident <id>."""
+
 from __future__ import annotations
 
 from aiogram import Router

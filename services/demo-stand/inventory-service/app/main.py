@@ -5,11 +5,6 @@ import os
 import time
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException
-from prometheus_client import Gauge, Histogram
-from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
-
 from _shared.common import (
     ChaosState,
     PrometheusMiddleware,
@@ -20,6 +15,10 @@ from _shared.common import (
     install_default_routes,
     maybe_chaos_inject,
 )
+from fastapi import FastAPI, HTTPException
+from prometheus_client import Gauge, Histogram
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 SERVICE = "inventory-service"
 log = configure_logging(SERVICE)

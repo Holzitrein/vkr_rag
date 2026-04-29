@@ -14,10 +14,9 @@ async def verify_hmac(request: Request, body: bytes) -> None:
     if not secret:
         return
 
-    provided = (
-        request.headers.get("X-Signature")
-        or request.headers.get("X-Hub-Signature-256", "").removeprefix("sha256=")
-    )
+    provided = request.headers.get("X-Signature") or request.headers.get(
+        "X-Hub-Signature-256", ""
+    ).removeprefix("sha256=")
     if not provided:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="missing signature")
 

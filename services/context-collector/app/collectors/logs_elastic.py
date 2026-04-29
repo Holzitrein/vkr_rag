@@ -4,6 +4,7 @@ Activated when `LOGS_BACKEND=elastic` (handled by the coordinator); when
 Elasticsearch is unreachable or not configured, returns an empty list rather
 than raising — the bundle should degrade gracefully.
 """
+
 from __future__ import annotations
 
 import os

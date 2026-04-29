@@ -5,6 +5,7 @@ the user prompt is rendered from `user_template_v<version>.md`. Filenames are
 versioned so that an A/B prompt experiment can ship as a separate version
 without rebuilding the image.
 """
+
 from __future__ import annotations
 
 import pathlib

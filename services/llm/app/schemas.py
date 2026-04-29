@@ -1,4 +1,5 @@
 """Pydantic schemas for /generate I/O — mirrors the JSON Schema contract."""
+
 from __future__ import annotations
 
 from datetime import datetime

@@ -1,9 +1,9 @@
 """Outgoing-message abstraction. Real Telegram or DRY_RUN file append."""
+
 from __future__ import annotations
 
 import asyncio
 import json
-import os
 import pathlib
 from datetime import datetime, timezone
 

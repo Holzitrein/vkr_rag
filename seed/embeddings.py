@@ -5,13 +5,14 @@ When stub mode is active we emit a deterministic pseudo-vector derived from
 SHA-256 of the chunk text — same input always yields the same vector, so
 nearest-neighbor retrieval across the seed and the query path stays consistent.
 """
+
 from __future__ import annotations
 
 import hashlib
 import logging
 import math
 import os
-from typing import Iterable
+from collections.abc import Iterable
 
 LOG = logging.getLogger(__name__)
 

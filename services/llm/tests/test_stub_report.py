@@ -55,7 +55,11 @@ def _bundle(*, with_rag: bool = True, with_metrics: bool = True) -> ContextBundl
     )
     return ContextBundle(
         incident=incident,
-        logs=[LogLine(timestamp=datetime.now(timezone.utc), level="error", service="payment-service", line="boom")],
+        logs=[
+            LogLine(
+                timestamp=datetime.now(timezone.utc), level="error", service="payment-service", line="boom"
+            )
+        ],
         metrics=metrics,
         rag_chunks=rag,
         collection_meta=CollectionMeta(

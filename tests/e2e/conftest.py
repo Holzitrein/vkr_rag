@@ -10,9 +10,11 @@ Conventions:
     * All tests are async; pytest-asyncio's "auto" mode (set in
       pyproject.toml) means every async test is automatically wrapped.
 """
+
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 from collections.abc import AsyncIterator
 
@@ -103,6 +105,7 @@ async def baseline_telegram_count(http_client: httpx.AsyncClient) -> int:
         r = await http_client.get(f"{TELEGRAM_URL}/sent")
         if r.status_code == 200:
             return len(r.json().get("items", []))
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as exc:  # noqa: BLE001
+        # Empty sink before any test ran is fine; just log so the operator knows.
+        logging.getLogger(__name__).warning("baseline_telegram_count: %s", exc)
     return 0

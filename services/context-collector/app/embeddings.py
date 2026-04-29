@@ -6,6 +6,7 @@ service has its own Docker build context — keeping `app/` self-contained
 avoids brittle multi-stage builds. The function is small enough to be
 trivially kept in sync; if it diverges, RAG accuracy collapses.
 """
+
 from __future__ import annotations
 
 import hashlib

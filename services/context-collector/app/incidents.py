@@ -1,4 +1,5 @@
 """Read the incident row from Postgres and project it into the bundle."""
+
 from __future__ import annotations
 
 import json

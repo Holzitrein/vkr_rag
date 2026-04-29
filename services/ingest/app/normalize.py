@@ -1,11 +1,11 @@
 from __future__ import annotations
 
 import hashlib
-from datetime import datetime, timezone
-from typing import Any, Iterable
+from collections.abc import Iterable
+from datetime import UTC, datetime
+from typing import Any
 
 from .schemas.alert import NormalizedAlert
-
 
 GRAFANA_SEVERITY_MAP = {
     "critical": "critical",
@@ -33,15 +33,15 @@ ZABBIX_SEVERITY_MAP: dict[str, str] = {
 def _parse_ts(value: str | None) -> datetime:
     """Parse an ISO timestamp; fall back to 'now' if missing / unparseable."""
     if not value:
-        return datetime.now(tz=timezone.utc)
+        return datetime.now(tz=UTC)
     try:
         if value.endswith("Z"):
             value = value[:-1] + "+00:00"
         ts = datetime.fromisoformat(value)
     except ValueError:
-        return datetime.now(tz=timezone.utc)
+        return datetime.now(tz=UTC)
     if ts.tzinfo is None:
-        ts = ts.replace(tzinfo=timezone.utc)
+        ts = ts.replace(tzinfo=UTC)
     return ts
 
 
@@ -77,7 +77,13 @@ def normalize_grafana(payload: dict[str, Any]) -> list[NormalizedAlert]:
         status = "resolved" if raw.get("status") == "resolved" else "firing"
 
         starts_at = _parse_ts(raw.get("startsAt"))
-        ends_at = _parse_ts(raw.get("endsAt")) if raw.get("endsAt") and raw["endsAt"] != "0001-01-01T00:00:00Z" else None
+        # Grafana sends "0001-01-01T00:00:00Z" as a sentinel for "still firing".
+        ends_at_raw = raw.get("endsAt")
+        ends_at = (
+            _parse_ts(ends_at_raw)
+            if ends_at_raw and ends_at_raw != "0001-01-01T00:00:00Z"
+            else None
+        )
 
         summary = annotations.get("summary") or alertname
         description = annotations.get("description")
