@@ -2,7 +2,7 @@
 
 Практическая часть магистерской диссертации: «Исследование и разработка информационно-аналитической системы с применением искусственного интеллекта для анализа уведомлений мониторинга в мессенджере».
 
-Система принимает алерты от систем мониторинга (Grafana Alerting, Prometheus Alertmanager, Zabbix), обогащает их контекстом (логи, метрики, база знаний runbook'ов через RAG), прогоняет через LLM и доставляет структурированный отчёт в Telegram — всё за ≤ 240 секунд.
+Система принимает алерты от систем мониторинга (Grafana Alerting, Prometheus Alertmanager, Zabbix), обогащает их контекстом (логи, метрики, база знаний runbook'ов через RAG), прогоняет через LLM и доставляет структурированный отчёт в Telegram — всё за ≤ 240 секунд (на стенде в стабовом режиме укладывается в 8–15 секунд).
 
 ## Архитектура (обобщённо)
 
@@ -11,31 +11,36 @@
            │ webhook              │ webhook
            ▼                      ▼
      ┌──────────────────────────────────┐
-     │   Webhook Ingest (FastAPI)       │
+     │   Webhook Ingest (FastAPI)       │  ← порт 8010
      └──────────────┬───────────────────┘
-                    │ n8n trigger
+                    │ outbox → n8n trigger
                     ▼
                   n8n  ──► Context Collector (Loki + Prom + pgvector RAG)
-                   │                    │
+                   │                    │     порт 8020
                    └──► LLM Service  ◄──┘
-                         │  OpenAI structured output
-                         ▼
+                         │  OpenAI gpt-4o-mini, structured output
+                         ▼          порт 8030
                      PostgreSQL 16 + pgvector
                          │
                          ▼
-                   Telegram Bot (aiogram 3)
+                   Telegram Bot (aiogram 3) ← порт 8040
                          │
                          ▼
                    Telegram channel
 ```
 
-Детали: [docs/architecture.md](docs/architecture.md).
+Полная картина с mermaid-диаграммой и детализацией каждого шага: [docs/architecture.md](docs/architecture.md).
 
 ## Quick Start (5 минут)
 
-Требования: Docker Desktop ≥ 24, Git, GNU Make (Windows — через Git Bash или WSL).
+Требования:
+- Docker Desktop ≥ 24 (Windows: с включённой WSL2-интеграцией).
+- Git.
+- GNU Make. На Windows — через Git Bash или WSL; команды из `Makefile` также работают как обычные `docker compose ...`, см. сам [Makefile](Makefile).
+- ≥ 8 GB RAM для Docker Desktop (если включаете elastic-overlay — желательно 12 GB).
 
 ```bash
+git clone <repo> alert_fin && cd alert_fin
 cp .env.example .env
 # Отредактируйте ключи при необходимости (OPENAI_API_KEY, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID).
 # Если ключей нет — оставьте пустыми, система запустится в stub-режиме (детерминированные
@@ -51,57 +56,97 @@ make trigger SCENARIO=payment-5xx   # Сымитировать сбой
 - В Grafana загорается алерт `HighErrorRate`.
 - В таблице `incidents` появляется запись.
 - В `reports` появляется отчёт LLM.
-- В Telegram (или в `/tmp/sent.json` при DRY_RUN) появляется сообщение с гипотезами.
+- В Telegram (или в `/tmp/sent.json` при DRY_RUN — посмотреть `make sent`) появляется сообщение с гипотезами.
+
+Восстановить демо: `make recover`.
+
+Полный набор готовых сценариев и тезисы для защиты — в [docs/demo-scenarios.md](docs/demo-scenarios.md).
 
 ## Веб-интерфейсы
 
-| Сервис       | URL                     | Доступ                    |
-|--------------|-------------------------|---------------------------|
-| Grafana      | http://localhost:3000   | admin / admin             |
-| n8n          | http://localhost:5678   | admin / admin             |
-| Prometheus   | http://localhost:9090   | —                         |
-| Alertmanager | http://localhost:9093   | —                         |
-| Zabbix       | http://localhost:8080   | Admin / zabbix            |
-| Kibana (opt) | http://localhost:5601   | —                         |
+| Сервис       | URL                     | Доступ            |
+|--------------|-------------------------|-------------------|
+| Grafana      | http://localhost:3000   | admin / admin     |
+| n8n          | http://localhost:5678   | admin / admin     |
+| Prometheus   | http://localhost:9090   | —                 |
+| Alertmanager | http://localhost:9093   | —                 |
+| Zabbix       | http://localhost:8080   | Admin / zabbix    |
+| Kibana (opt) | http://localhost:5601   | —                 |
+
+Swagger UI у каждого Python-сервиса: `/docs` на портах 8010 (ingest), 8020 (context-collector), 8030 (llm), 8040 (telegram-bot). Полный реестр API — в [docs/api.md](docs/api.md).
 
 ## Чек-лист функциональных требований (§2.1.1 диплома)
 
-| ФТ  | Описание                          | Реализация                                                 |
-|-----|-----------------------------------|-----------------------------------------------------------|
-| ФТ-1 | Приём webhook                    | [services/ingest](services/ingest)                        |
-| ФТ-2 | Нормализация к единой модели     | [services/ingest/app/normalize.py](services/ingest/app/normalize.py) |
-| ФТ-3 | Сбор контекста из ≥ 3 источников | [services/context-collector](services/context-collector)  |
-| ФТ-4 | RAG по runbook'ам                | [seed/load_runbooks.py](seed/load_runbooks.py) + pgvector |
-| ФТ-5 | Структурированный отчёт LLM      | [services/llm](services/llm) + [prompts/response_schema_v1.json](prompts/response_schema_v1.json) |
-| ФТ-6 | Доставка в Telegram              | [services/telegram-bot](services/telegram-bot)            |
+| ФТ  | Описание                          | Реализация                                                 | Демо-сценарий |
+|-----|-----------------------------------|------------------------------------------------------------|---------------|
+| ФТ-1 | Приём webhook                    | [services/ingest](services/ingest)                         | A, B, C       |
+| ФТ-2 | Нормализация к единой модели     | [services/ingest/app/normalize.py](services/ingest/app/normalize.py) | A + Zabbix    |
+| ФТ-3 | Сбор контекста из ≥ 3 источников | [services/context-collector](services/context-collector)   | A             |
+| ФТ-4 | RAG по runbook'ам                | [seed/load_runbooks.py](seed/load_runbooks.py) + [runbook_chunks с pgvector HNSW](docs/data-model.md#runbooks--runbook_chunks--rag-база) | A             |
+| ФТ-5 | Структурированный отчёт LLM      | [services/llm](services/llm) + [prompts/response_schema_v1.json](prompts/response_schema_v1.json) | A, C          |
+| ФТ-6 | Доставка в Telegram              | [services/telegram-bot](services/telegram-bot)             | A, B, C       |
 
-## Как защищаться
+Описание трёх демо-сценариев — в [docs/demo-scenarios.md](docs/demo-scenarios.md).
 
-Три готовых сценария с тезисами — в [docs/demo-scenarios.md](docs/demo-scenarios.md).
+## Документация
+
+- [docs/architecture.md](docs/architecture.md) — полная архитектура, mermaid-диаграмма, поток данных, таблица 7 интеграций, стек и обоснование выбора.
+- [docs/data-model.md](docs/data-model.md) — ER-диаграмма, таблицы, индексы, партицирование, retention.
+- [docs/prompt-engineering.md](docs/prompt-engineering.md) — system prompt, JSON Schema, пример полного цикла, стабовый режим, версионирование.
+- [docs/demo-scenarios.md](docs/demo-scenarios.md) — три готовых сценария для защиты + cheat sheet.
+- [docs/api.md](docs/api.md) — индекс HTTP-эндпоинтов всех сервисов с примерами curl.
+- [tests/e2e/README.md](tests/e2e/README.md) — как гонять end-to-end-тест локально.
 
 ## Структура репозитория
 
 ```
 services/          # FastAPI-сервисы (ingest, context-collector, llm, telegram-bot) + demo-стенд
 infra/             # Конфиги postgres, prometheus, alertmanager, grafana, loki, promtail, zabbix
-n8n/               # Экспортированный workflow incident-pipeline
+n8n/               # Экспортированный workflow incident-pipeline + автоимпорт
 prompts/           # Системный промпт, шаблон пользовательской части, JSON Schema ответа
 seed/              # 12 runbook'ов + скрипт загрузки в pgvector
-docs/              # Архитектура, модель данных, prompt-engineering, demo-сценарии
+docs/              # Архитектура, модель данных, prompt-engineering, demo-сценарии, API
 tests/e2e/         # End-to-end тест полного pipeline
-scripts/           # Вспомогательные bash-скрипты
+scripts/           # Вспомогательные bash-скрипты (wait_for_services, etc.)
 ```
 
 ## Разработка
 
 ```bash
-make test          # pytest во всех сервисах
+make test          # pytest во всех сервисах (unit-тесты, без необходимости поднятого стека)
 make lint          # ruff check
 make fmt           # ruff format
 make e2e           # полный end-to-end (стек должен быть запущен)
-make psql          # psql в контейнере postgres
+make psql          # psql-сессия в контейнере postgres
+make sent          # cat /tmp/sent.json у telegram-bot (DRY_RUN)
+make logs          # docker compose logs -f --tail=100 (весь стек)
 ```
+
+## Запуск без ключей
+
+Это первоклассный режим, не «когда-нибудь починим»:
+
+| Без ключа | Что происходит |
+|-----------|-----------------|
+| `OPENAI_API_KEY` пуст | `seed/load_runbooks.py` генерирует детерминированные псевдо-вектора (`sha256` → unit-sphere). RAG работает, качество поиска страдает. |
+| `OPENAI_API_KEY` пуст или `OPENAI_STUB_MODE=1` | `services/llm` собирает rule-based отчёт из top-1 RAG chunk + метрик. Метрика `stub_mode_active{component="llm"}=1`. |
+| `TELEGRAM_BOT_TOKEN` пуст или `TELEGRAM_DRY_RUN=1` | `services/telegram-bot` пишет JSON в `/tmp/sent.json` вместо отправки. Команда `make sent` это показывает. |
+
+Подробности — в [docs/prompt-engineering.md#стабовый-режим-без-openai-ключа](docs/prompt-engineering.md#стабовый-режим-без-openai-ключа).
+
+## Что считается «прод-ready» (out of scope)
+
+Прозрачно: на защиту делается локальный демо-стенд. Для прод-развёртывания дополнительно нужно:
+- Kubernetes / Helm-чарты (сейчас — только Docker Compose).
+- Secrets management (Vault / SOPS вместо `.env`).
+- TLS между сервисами и mTLS на webhook'и.
+- RBAC в Grafana, отдельные роли в n8n, ротация Zabbix Admin-пароля.
+- `pg_partman` для авто-управления партициями `incidents` / `audit_log`.
+- Horizontal scaling для context-collector и llm (сейчас single-instance).
+- Полноценный observability stack: tracing (OpenTelemetry → Tempo/Jaeger), не только метрики и логи.
+
+Эти ограничения подсвечены в §6.7 диссертации.
 
 ## Лицензия и благодарности
 
-Проект разработан в рамках магистерской диссертации. См. файл диссертации для ссылок на использованные работы и библиотеки.
+Проект разработан в рамках магистерской диссертации. Стек open-source-компонентов (Postgres, pgvector, FastAPI, n8n, Grafana, Prometheus, Loki, Zabbix, aiogram) — под их собственными лицензиями. Список и обоснование выбора — в §2.2 диссертации.
