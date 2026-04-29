@@ -1,11 +1,91 @@
-# Optional Elasticsearch overlay. Activates the "elastic" logs backend in Context Collector.
-# Populated in stage 13.
+# Optional Elasticsearch overlay.
+#
+# Activate with `make up-elastic` (or `docker compose -f docker-compose.yml -f
+# docker-compose.elastic.yml up -d`). When this overlay is on, the
+# context-collector should be started with LOGS_BACKEND=elastic — the easiest
+# way is to put `LOGS_BACKEND=elastic` in .env. Without that env, the overlay
+# still runs but the collector keeps reading from Loki (Elastic and Loki can
+# both be running side by side; the choice is per-request, not infra-level).
+#
+# Why an overlay: ES + Kibana + Filebeat together easily eat 3+ GB of RAM,
+# which is painful on the default Docker Desktop allocation. Keep the heavy
+# logging stack out of the always-on base unless explicitly requested.
 
 networks:
   incident_net:
     external: true
+    name: incident_net
 
 volumes:
   elasticsearch_data:
+  filebeat_data:
 
-services: {}
+services:
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.15.3
+    container_name: alert-fin-elasticsearch
+    restart: unless-stopped
+    environment:
+      # Single-node mode: no peer discovery, no quorum.
+      discovery.type: single-node
+      ES_JAVA_OPTS: -Xms512m -Xmx512m
+      # Security off for demo; in production you'd enable TLS + auth.
+      xpack.security.enabled: "false"
+      xpack.security.http.ssl.enabled: "false"
+      xpack.security.transport.ssl.enabled: "false"
+      ingest.geoip.downloader.enabled: "false"
+    ports:
+      - "9200:9200"
+    volumes:
+      - elasticsearch_data:/usr/share/elasticsearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=5s || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+    networks:
+      - incident_net
+    labels:
+      logging: "promtail"
+      service: "elasticsearch"
+
+  kibana:
+    image: docker.elastic.co/kibana/kibana:8.15.3
+    container_name: alert-fin-kibana
+    restart: unless-stopped
+    environment:
+      ELASTICSEARCH_HOSTS: "http://elasticsearch:9200"
+      SERVER_PUBLICBASEURL: "http://localhost:5601"
+      # Disable telemetry so it doesn't try to phone home in air-gapped demos.
+      TELEMETRY_OPTIN: "false"
+      TELEMETRY_ENABLED: "false"
+    ports:
+      - "5601:5601"
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    networks:
+      - incident_net
+    labels:
+      logging: "promtail"
+      service: "kibana"
+
+  filebeat:
+    # Picks up logs from every container that has the same label
+    # (logging=promtail) we already put on the rest of the services. Sends them
+    # to Elasticsearch as `logs-<service>-default` data streams.
+    image: docker.elastic.co/beats/filebeat:8.15.3
+    container_name: alert-fin-filebeat
+    restart: unless-stopped
+    user: root
+    command: ["filebeat", "-e", "-strict.perms=false"]
+    volumes:
+      - ./infra/elasticsearch/filebeat.yml:/usr/share/filebeat/filebeat.yml:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+      - filebeat_data:/usr/share/filebeat/data
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    networks:
+      - incident_net

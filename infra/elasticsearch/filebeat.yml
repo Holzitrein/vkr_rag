@@ -1,0 +1,59 @@
+###############################################################################
+# Filebeat with Docker autodiscover.
+#
+# Picks up any container labelled `logging=promtail` (the same selector Promtail
+# uses, so a container is opted-in for both backends with one label) and ships
+# its stdout/stderr to Elasticsearch as `logs-<service>-default` data streams.
+#
+# We also parse JSON: every Python service in this stack already emits
+# structured JSON via structlog. The `decode_json_fields` processor lifts known
+# top-level keys (level, event, service, ...) so they are first-class in
+# Kibana / Discover.
+###############################################################################
+
+filebeat.autodiscover:
+  providers:
+    - type: docker
+      hints.enabled: false
+      templates:
+        - condition:
+            equals.docker.container.labels.logging: "promtail"
+          config:
+            - type: container
+              paths:
+                - /var/lib/docker/containers/${data.docker.container.id}/*.log
+              # Use the explicit `service` label we put on every container.
+              fields:
+                service: "${data.docker.container.labels.service}"
+                container_name: "${data.docker.container.name}"
+              fields_under_root: true
+
+processors:
+  - decode_json_fields:
+      fields: ["message"]
+      target: "json"
+      overwrite_keys: false
+      add_error_key: true
+  # Promote useful keys from the parsed JSON to the top level so Discover
+  # filters work without expanding every event.
+  - rename:
+      fields:
+        - {from: "json.event",   to: "log_event"}
+        - {from: "json.level",   to: "log_level"}
+      ignore_missing: true
+  - drop_fields:
+      fields: ["agent.ephemeral_id", "agent.id", "host.architecture", "host.os.kernel"]
+      ignore_missing: true
+
+output.elasticsearch:
+  hosts: ["http://elasticsearch:9200"]
+  # Data streams (default in 8.x) — one per service for cleaner ILM and easier
+  # retention tuning later.
+  index: "logs-%{[service]:unknown}-default"
+
+setup.template.enabled: false
+setup.ilm.enabled: false
+
+logging.level: info
+logging.to_files: false
+logging.to_stderr: true
