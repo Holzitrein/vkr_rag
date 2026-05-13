@@ -201,8 +201,10 @@ def _real_call(messages: list[dict[str, str]]) -> tuple[dict, int, int]:
     """Returns (parsed_json, input_tokens, output_tokens)."""
     from openai import OpenAI
 
+    base_url = settings.openai_base_url or os.environ.get("OPENAI_BASE_URL") or None
     client = OpenAI(
         api_key=settings.openai_api_key or os.environ.get("OPENAI_API_KEY"),
+        base_url=base_url,
         timeout=settings.llm_timeout_seconds,
         max_retries=settings.llm_max_retries,
     )

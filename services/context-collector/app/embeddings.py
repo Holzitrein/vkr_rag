@@ -50,5 +50,6 @@ def embed_text(text: str, *, model: str = DEFAULT_MODEL) -> list[float]:
     except ImportError:
         LOG.error("openai SDK missing while stub mode is off — falling back to stub")
         return _hash_to_vector(text)
-    client = OpenAI()
+    base_url = os.environ.get("OPENAI_BASE_URL") or None
+    client = OpenAI(base_url=base_url) if base_url else OpenAI()
     return client.embeddings.create(model=model, input=[text]).data[0].embedding

@@ -77,7 +77,8 @@ def embed_batch(texts: list[str], *, model: str = DEFAULT_MODEL) -> list[list[fl
         LOG.error("openai SDK not installed but stub mode is off — falling back to stub")
         return [_hash_to_vector(t) for t in texts]
 
-    client = OpenAI()
+    base_url = os.environ.get("OPENAI_BASE_URL") or None
+    client = OpenAI(base_url=base_url) if base_url else OpenAI()
     response = client.embeddings.create(model=model, input=texts)
     return [item.embedding for item in response.data]
 
