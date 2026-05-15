@@ -16,16 +16,20 @@ class Settings(BaseSettings):
         description="asyncpg DSN; we INSERT into reports here",
     )
 
-    # --- OpenAI ---
-    openai_api_key: str = ""
-    # Optional override for the OpenAI-compatible endpoint (e.g. a proxy like
-    # https://apistore.space/v1). Empty = official api.openai.com.
-    openai_base_url: str = ""
+    # --- Anthropic (Claude) ---
+    anthropic_api_key: str = ""
+    # Optional override for the Anthropic-compatible endpoint (e.g. a proxy like
+    # https://apistore.space/v1). Empty = official api.anthropic.com.
+    anthropic_base_url: str = ""
+    # Universal "use the deterministic local stub instead of a real call" toggle.
+    # Named openai_* for backward compat with older .env files; controls the LLM
+    # stub regardless of which provider is configured.
     openai_stub_mode: bool = True
-    llm_model: str = "gpt-4o-mini"
+    llm_model: str = "claude-sonnet-4-6"
     llm_temperature: float = 0.0
     llm_timeout_seconds: float = 45.0
     llm_max_retries: int = 1
+    llm_max_output_tokens: int = 4096
 
     # --- Prompt versioning ---
     prompts_dir: str = "/app/prompts"

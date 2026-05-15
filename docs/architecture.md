@@ -17,7 +17,7 @@ flowchart TD
         Out["outbox<br/>(PG table + worker)"]
         N8N["n8n:5678<br/>workflow"]
         CC["context-collector:8020<br/>FastAPI<br/>services/context-collector"]
-        LLM["llm:8030<br/>FastAPI + OpenAI<br/>services/llm"]
+        LLM["llm:8030<br/>FastAPI + Anthropic<br/>services/llm"]
         TG["telegram-bot:8040<br/>aiogram + FastAPI<br/>services/telegram-bot"]
     end
 
@@ -53,7 +53,7 @@ flowchart TD
     CC -->|pgvector ANN| PG
     CC -.->|опционально| ES
 
-    LLM -->|chat.completions<br/>+ JSON Schema| OpenAI(("OpenAI<br/>gpt-4o-mini"))
+    LLM -->|messages.create<br/>+ tool input_schema| Claude(("Anthropic<br/>claude-sonnet-4-6"))
     LLM -->|INSERT report| PG
 
     TG -->|sendMessage| TGAPI(("Telegram Bot API"))
@@ -106,7 +106,8 @@ flowchart TD
 
 ### Шаг 6 — Генерация отчёта LLM
 - [`services/llm/app/prompt_builder.py`](../services/llm/app/prompt_builder.py) рендерит [`prompts/system_v1.md`](../prompts/system_v1.md) + [`prompts/user_template_v1.md`](../prompts/user_template_v1.md) (Jinja2) с подставленным `ContextBundle`.
-- [`llm_client.py`](../services/llm/app/llm_client.py) вызывает `chat.completions.create(..., response_format={"type":"json_schema", "json_schema":...})` с [`prompts/response_schema_v1.json`](../prompts/response_schema_v1.json) — это и есть «жёсткий контракт» с моделью.
+- [`llm_client.py`](../services/llm/app/llm_client.py) вызывает `messages.create(...)` с одним инструментом `submit_incident_report`, чьё `input_schema` = [`prompts/response_schema_v1.json`](../prompts/response_schema_v1.json), и `tool_choice` форсит модель его вызвать. Структурированный объект читается из `tool_use` блока — никакого пост-парсинга.
+- `ANTHROPIC_BASE_URL` позволяет указать любой Anthropic-совместимый прокси (например `https://apistore.space/v1`); пусто — официальный `api.anthropic.com`.
 - Если `OPENAI_STUB_MODE=1` или ключ пуст — возвращается детерминированно сгенерированный валидный JSON (top-1 RAG chunk → первая гипотеза, summary из алерта). Метрика `stub_mode_active{component="llm"}=1` индицирует, что мы в стабе.
 - [`validator.py`](../services/llm/app/validator.py) повторно валидирует ответ через `jsonschema` + бизнес-правила. При невалидности — fallback-отчёт с `llm_failed=true`.
 - [`persistence.py`](../services/llm/app/persistence.py) сохраняет JSONB в `reports` вместе с телеметрией (`prompt_version`, `input_tokens`, `output_tokens`, `latency_ms`, `llm_model`).
@@ -138,7 +139,7 @@ flowchart TD
 | Хранилище                 | PostgreSQL 16 + pgvector + pg_trgm                  | Один движок и под транзакционные данные, и под векторный поиск runbook'ов — никаких отдельных Pinecone/Weaviate. |
 | Очередь между ingest и n8n | Transactional outbox (PG-таблица + worker)         | Не нужен отдельный Kafka/RabbitMQ для ≤ 50 сообщений/мин. Гарантирует at-least-once. |
 | Оркестрация               | n8n 1.68                                            | Визуальный workflow editor — критично для защиты: можно показать пайплайн «как граф», а не как код. |
-| LLM                       | OpenAI gpt-4o-mini + structured outputs (JSON Schema) | Дешёвая ($0.15/$0.60 за 1M токенов), нативная поддержка JSON Schema → не нужен пост-парсинг. |
+| LLM                       | Anthropic Claude Sonnet 4.6 + tool-use structured output | Tool input_schema даёт строго типизированный JSON без пост-парсинга; запросы маршрутизируются через `ANTHROPIC_BASE_URL` → можно ходить через прокси (`https://apistore.space/v1`). |
 | RAG                       | text-embedding-3-small + pgvector HNSW              | 1536-мерные эмбеддинги, HNSW даёт sub-ms поиск на 10k чанках. |
 | Метрики                   | Prometheus 2.55 + prometheus_client (Python)        | Дефакто-стандарт; уже используется и в Grafana, и в Alertmanager. |
 | Логи                      | Loki 3.2 + Promtail 3.2 (с опциональным ES 8.15)    | Loki — экономный по ресурсам (только индекс лейблов); ES — overlay для тех, кто хочет полнотекстовый Discover. |

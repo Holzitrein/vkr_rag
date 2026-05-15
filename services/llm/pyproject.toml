@@ -1,7 +1,7 @@
 [project]
 name = "llm-service"
 version = "0.1.0"
-description = "Wraps prompt building, OpenAI structured output, validation, and persistence of incident reports"
+description = "Wraps prompt building, Anthropic structured output (tool use), validation, and persistence of incident reports"
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.115",
@@ -11,7 +11,7 @@ dependencies = [
     "structlog>=24.4",
     "prometheus-client>=0.21",
     "asyncpg>=0.29",
-    "openai>=1.40",
+    "anthropic>=0.40",
     "jinja2>=3.1",
     "jsonschema>=4.23",
     "orjson>=3.10",

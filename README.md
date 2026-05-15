@@ -18,7 +18,7 @@
                   n8n  ──► Context Collector (Loki + Prom + pgvector RAG)
                    │                    │     порт 8020
                    └──► LLM Service  ◄──┘
-                         │  OpenAI gpt-4o-mini, structured output
+                         │  Anthropic Claude Sonnet 4.6, tool-use schema
                          ▼          порт 8030
                      PostgreSQL 16 + pgvector
                          │
@@ -128,11 +128,11 @@ make logs          # docker compose logs -f --tail=100 (весь стек)
 
 | Без ключа | Что происходит |
 |-----------|-----------------|
-| `OPENAI_API_KEY` пуст | `seed/load_runbooks.py` генерирует детерминированные псевдо-вектора (`sha256` → unit-sphere). RAG работает, качество поиска страдает. |
-| `OPENAI_API_KEY` пуст или `OPENAI_STUB_MODE=1` | `services/llm` собирает rule-based отчёт из top-1 RAG chunk + метрик. Метрика `stub_mode_active{component="llm"}=1`. |
+| `OPENAI_API_KEY` пуст (для эмбеддингов) | `seed/load_runbooks.py` генерирует детерминированные псевдо-вектора (`sha256` → unit-sphere). RAG работает, качество поиска страдает. У Anthropic нет embeddings API, поэтому RAG-эмбеддинги — отдельный канал. |
+| `ANTHROPIC_API_KEY` пуст или `OPENAI_STUB_MODE=1` | `services/llm` собирает rule-based отчёт из top-1 RAG chunk + метрик. Метрика `stub_mode_active{component="llm"}=1`. |
 | `TELEGRAM_BOT_TOKEN` пуст или `TELEGRAM_DRY_RUN=1` | `services/telegram-bot` пишет JSON в `/tmp/sent.json` вместо отправки. Команда `make sent` это показывает. |
 
-Подробности — в [docs/prompt-engineering.md#стабовый-режим-без-openai-ключа](docs/prompt-engineering.md#стабовый-режим-без-openai-ключа).
+Подробности — в [docs/prompt-engineering.md#стабовый-режим-без-anthropic-ключа](docs/prompt-engineering.md#стабовый-режим-без-anthropic-ключа).
 
 ## Что считается «прод-ready» (out of scope)
 

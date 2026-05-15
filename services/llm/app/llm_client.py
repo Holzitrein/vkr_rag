@@ -1,7 +1,9 @@
-"""Wraps the OpenAI structured-output call with a stub-mode fallback.
+"""Wraps the Anthropic structured-output call with a stub-mode fallback.
 
 Two modes:
-- **real**: `chat.completions.create(..., response_format={"type":"json_schema",...})`.
+- **real**: `messages.create(...)` with a single tool whose `input_schema` is
+  the IncidentReport JSON Schema; `tool_choice` forces Claude to call it, and
+  we read the structured object straight out of the tool_use block.
 - **stub**: assemble a deterministic IncidentReport from the supplied bundle —
   uses the top-1 RAG chunk + the alert summary, so the demo stays *meaningful*
   even with no API key. Marked `llm_failed=False` because the result is intended
@@ -34,8 +36,8 @@ from .validator import load_schema
 def _stub_mode() -> bool:
     if settings.openai_stub_mode:
         return True
-    key = settings.openai_api_key.strip() or os.environ.get("OPENAI_API_KEY", "").strip()
-    return not key or key in {"sk-stub", "stub", "dummy"}
+    key = settings.anthropic_api_key.strip() or os.environ.get("ANTHROPIC_API_KEY", "").strip()
+    return not key or key in {"stub", "dummy"}
 
 
 @dataclass
@@ -115,7 +117,7 @@ def _build_stub_report(bundle: ContextBundle) -> dict:
             f"[STUB-РЕЖИМ] Инцидент на {incident.service} ({incident.severity}/{incident.status}): "
             f"{incident.summary}. Этот отчёт сгенерирован локально без вызова LLM "
             "(OPENAI_STUB_MODE=1 или ключ отсутствует). Для полноценного анализа "
-            "включите реальный ключ OpenAI."
+            "укажите ANTHROPIC_API_KEY и снимите OPENAI_STUB_MODE."
         )[:990],
         "severity_assessment": {
             "critical": "sev1",
@@ -197,35 +199,88 @@ def _build_fallback_report(bundle: ContextBundle, error: str) -> dict:
     }
 
 
+_TOOL_NAME = "submit_incident_report"
+
+
+def _split_messages(messages: list[dict[str, str]]) -> tuple[str, list[dict[str, str]]]:
+    """Split OpenAI-shape messages into (system_prompt, user_messages).
+
+    The Anthropic Messages API takes the system prompt as a separate top-level
+    parameter, not as a message with role=system. prompt_builder still emits
+    the OpenAI shape; the translation happens here.
+    """
+    system_parts: list[str] = []
+    user_msgs: list[dict[str, str]] = []
+    for m in messages:
+        if m["role"] == "system":
+            system_parts.append(m["content"])
+        else:
+            user_msgs.append({"role": m["role"], "content": m["content"]})
+    return "\n\n".join(system_parts), user_msgs
+
+
+def _strip_meta_keys(schema: dict) -> dict:
+    """Anthropic's tool input_schema doesn't accept JSON-Schema meta keys at the
+    root (`$schema`, `title`, `description` are tolerated but noisy). Drop the
+    ones we know to be unused so the wire payload stays clean."""
+    cleaned = {k: v for k, v in schema.items() if k not in {"$schema", "title"}}
+    return cleaned
+
+
 def _real_call(messages: list[dict[str, str]]) -> tuple[dict, int, int]:
     """Returns (parsed_json, input_tokens, output_tokens)."""
-    from openai import OpenAI
+    from anthropic import Anthropic
 
-    base_url = settings.openai_base_url or os.environ.get("OPENAI_BASE_URL") or None
-    client = OpenAI(
-        api_key=settings.openai_api_key or os.environ.get("OPENAI_API_KEY"),
-        base_url=base_url,
-        timeout=settings.llm_timeout_seconds,
-        max_retries=settings.llm_max_retries,
-    )
-    schema = load_schema()
-    response = client.chat.completions.create(
+    base_url = settings.anthropic_base_url or os.environ.get("ANTHROPIC_BASE_URL") or None
+    api_key = settings.anthropic_api_key or os.environ.get("ANTHROPIC_API_KEY")
+
+    client_kwargs: dict[str, object] = {
+        "api_key": api_key,
+        "timeout": settings.llm_timeout_seconds,
+        "max_retries": settings.llm_max_retries,
+    }
+    if base_url:
+        client_kwargs["base_url"] = base_url
+    client = Anthropic(**client_kwargs)
+
+    schema = _strip_meta_keys(load_schema())
+    system_prompt, user_messages = _split_messages(messages)
+
+    response = client.messages.create(
         model=settings.llm_model,
-        messages=messages,
+        max_tokens=settings.llm_max_output_tokens,
         temperature=settings.llm_temperature,
-        response_format={
-            "type": "json_schema",
-            "json_schema": {
-                "name": "IncidentReport",
-                "schema": schema,
-                "strict": True,
-            },
-        },
+        system=system_prompt,
+        messages=user_messages,
+        tools=[
+            {
+                "name": _TOOL_NAME,
+                "description": (
+                    "Submit the structured incident analysis report. You MUST "
+                    "call this tool exactly once with a JSON object that fully "
+                    "satisfies the input schema."
+                ),
+                "input_schema": schema,
+            }
+        ],
+        tool_choice={"type": "tool", "name": _TOOL_NAME},
     )
-    raw = response.choices[0].message.content or "{}"
-    parsed = json.loads(raw)
+
+    parsed: dict = {}
+    for block in response.content:
+        btype = getattr(block, "type", None)
+        if btype == "tool_use" and getattr(block, "name", None) == _TOOL_NAME:
+            parsed = dict(getattr(block, "input", {}) or {})
+            break
+    if not parsed:
+        # Defensive: model returned plain text instead of using the tool.
+        text = "".join(getattr(b, "text", "") for b in response.content if getattr(b, "type", None) == "text")
+        parsed = json.loads(text or "{}")
+
     usage = response.usage
-    return parsed, getattr(usage, "prompt_tokens", 0), getattr(usage, "completion_tokens", 0)
+    in_tok = int(getattr(usage, "input_tokens", 0) or 0)
+    out_tok = int(getattr(usage, "output_tokens", 0) or 0)
+    return parsed, in_tok, out_tok
 
 
 # ---------- Entry point ----------
